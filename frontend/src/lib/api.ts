@@ -1,4 +1,6 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+// The public URL already proxies through /api, so strip a trailing /api to avoid double prefixes
+const API_BASE_URL = rawApiUrl.replace(/\/api\/?$/, '');
 
 export class ApiError extends Error {
   constructor(
