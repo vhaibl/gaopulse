@@ -1,5 +1,31 @@
 import { Request, Response, NextFunction } from 'express';
-import { supabase } from '../config/supabase';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import dotenv from 'dotenv';
+import path from 'path';
+
+// Load .env from project root
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+
+const supabaseUrl = process.env.SUPABASE_URL!;
+const supabaseAnonKey = process.env.SUPABASE_ANON_KEY!;
+
+/**
+ * Create a Supabase client authenticated as the bearer token user.
+ * The Authorization header is set on every request so DB queries respect RLS.
+ */
+function createUserClient(token: string): SupabaseClient {
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+    global: {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  });
+}
 
 // Extend Express Request type to include user
 declare global {
@@ -10,6 +36,7 @@ declare global {
         email: string;
         role?: string;
       };
+      supabase?: SupabaseClient;
     }
   }
 }
@@ -32,10 +59,13 @@ export const authenticateToken = async (
       return;
     }
 
-    // Verify token with Supabase
-    const { data, error } = await supabase.auth.getUser(token);
+    // Create a per-request Supabase client authenticated as the user
+    const userSupabase = createUserClient(token);
 
-    if (error || !data.user) {
+    // Verify token with Supabase
+    const { data: userData, error: userError } = await userSupabase.auth.getUser(token);
+
+    if (userError || !userData.user) {
       res.status(401).json({
         error: 'Authentication failed',
         message: 'Invalid or expired token',
@@ -43,12 +73,13 @@ export const authenticateToken = async (
       return;
     }
 
-    // Attach user to request
+    // Attach user and authenticated client to request
     req.user = {
-      id: data.user.id,
-      email: data.user.email!,
-      role: data.user.role,
+      id: userData.user.id,
+      email: userData.user.email!,
+      role: userData.user.role,
     };
+    req.supabase = userSupabase;
 
     next();
   } catch (error) {

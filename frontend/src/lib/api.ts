@@ -63,4 +63,22 @@ export const api = {
       });
     },
   },
+
+  validation: {
+    validateToken: async (
+      projectId: string,
+      data: { provider: string; url: string; token: string }
+    ) => {
+      return fetchApi(`/api/projects/${projectId}/validate-token`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    },
+
+    markValidated: async (repositoryId: string) => {
+      return fetchApi(`/api/repositories/${repositoryId}/validate`, {
+        method: 'PATCH',
+      });
+    },
+  },
 };
