@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 160" width="560" height="160">
+  <defs>
+    <style>
+      .ink   { fill: #0B1613; }
+      .signal{ fill: #14B896; }
+      .paper { fill: #F6F4EE; }
+      .coral { fill: #E8543D; }
+      .word  { font-family: 'Manrope','Segoe UI',sans-serif; font-weight: 800; }
+      .gloss { font-family: 'Noto Serif SC','Songti SC','SimSun',serif; font-weight: 700; }
+    </style>
+  </defs>
+
+  <!-- ============ Badge (icon mark) ============ -->
+  <g transform="translate(8,8)">
+    <rect width="144" height="144" rx="34" class="signal"/>
+
+    <!-- document with dog-eared corner -->
+    <path d="M40 34 H84 L100 50 V118 A6 6 0 0 1 94 124 H40 A6 6 0 0 1 34 118 V40 A6 6 0 0 1 40 34 Z" class="ink"/>
+    <path d="M84 34 L100 50 H90 A6 6 0 0 1 84 44 Z" class="paper" opacity="0.35"/>
+
+    <!-- pulse / diff trace crossing the document, like a monitor readout -->
+    <path d="M24 82 H54 L64 60 L76 100 L86 76 L94 82 H124"
+          fill="none" class="paper" stroke="#F6F4EE" stroke-width="6"
+          stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- diff ticks (+ / -) marking edits along the pulse -->
+    <g class="coral">
+      <rect x="61" y="52" width="6" height="14" rx="2"/>
+      <rect x="55" y="56" width="18" height="6" rx="2"/>
+      <rect x="80" y="102" width="14" height="6" rx="2"/>
+    </g>
+  </g>
+
+  <!-- ============ Wordmark ============ -->
+  <g transform="translate(172,0)">
+    <text x="0" y="58" class="gloss" font-size="22" fill="#5B6560">稿</text>
+    <text x="0" y="104" class="word" font-size="46">
+      <tspan class="ink">Gao</tspan><tspan fill="#14B896">Pulse</tspan>
+    </text>
+    <text x="2" y="128" font-family="'JetBrains Mono',monospace" font-size="13" letter-spacing="2" fill="#5B6560">DRAFT → REVIEW → SHIP</text>
+  </g>
+</svg>

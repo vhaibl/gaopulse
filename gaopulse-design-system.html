@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<title>GaoPulse — Design System</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=JetBrains+Mono:wght@400;500;700&family=Noto+Serif+SC:wght@700&display=swap');
+
+  :root[data-theme="light"] {
+    --bg:            #F6F4EE;
+    --surface:       #FFFFFF;
+    --surface-2:     #EDEAE1;
+    --border:        #DAD5C8;
+    --text-primary:  #1B231F;
+    --text-secondary:#5B6560;
+    --text-muted:    #8A9089;
+    --signal:        #0E9C82;
+    --signal-strong: #087A66;
+    --signal-tint:   #E1F3EE;
+    --diff-add:      #0E9C82;   --diff-add-bg:#E1F3EE;
+    --diff-remove:   #C1432E;   --diff-remove-bg:#FBE7E2;
+    --accent-amber:  #B8770F;   --accent-amber-bg:#F7ECD6;
+    --shadow: 0 1px 2px rgba(20,24,22,.06), 0 8px 24px rgba(20,24,22,.06);
+  }
+  :root[data-theme="dark"] {
+    --bg:            #0B1613;
+    --surface:       #101E1A;
+    --surface-2:     #16261F;
+    --border:        #223530;
+    --text-primary:  #EAF2EE;
+    --text-secondary:#8FA69C;
+    --text-muted:    #5F7A70;
+    --signal:        #22E6B5;
+    --signal-strong: #17C29B;
+    --signal-tint:   #12332C;
+    --diff-add:      #22E6B5;   --diff-add-bg:#10332B;
+    --diff-remove:   #FF6B52;   --diff-remove-bg:#3A1712;
+    --accent-amber:  #F0B429;   --accent-amber-bg:#332708;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 32px rgba(0,0,0,.45);
+  }
+
+  * { box-sizing: border-box; }
+  html,body { margin:0; }
+  body {
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: 'Manrope', system-ui, sans-serif;
+    transition: background .25s ease, color .25s ease;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 56px 24px 120px; }
+
+  .topbar {
+    position: sticky; top:0; z-index: 10;
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 14px 24px; background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(8px); border-bottom: 1px solid var(--border);
+  }
+  .topbar .brand { display:flex; align-items:center; gap:10px; font-weight:800; letter-spacing:.2px; }
+  .toggle {
+    display:flex; gap:4px; background: var(--surface-2); padding:4px; border-radius:999px; border:1px solid var(--border);
+  }
+  .toggle button {
+    border:0; background:transparent; color:var(--text-secondary); font-family:'Manrope';
+    font-weight:700; font-size:13px; padding:6px 14px; border-radius:999px; cursor:pointer;
+  }
+  .toggle button.active { background: var(--signal); color:#05130F; }
+
+  section { margin-top: 88px; }
+  .eyebrow {
+    font-family:'JetBrains Mono'; font-size:12px; letter-spacing:2px; color:var(--signal);
+    text-transform:uppercase; margin-bottom:10px;
+  }
+  h2 { font-size: 28px; margin: 0 0 8px; letter-spacing:-.3px; }
+  .lede { color: var(--text-secondary); max-width:640px; line-height:1.6; margin-bottom:36px; }
+
+  /* Hero */
+  .hero { margin-top:0; display:flex; flex-direction:column; align-items:flex-start; gap:28px; }
+  .hero-mark { display:flex; align-items:center; gap:22px; }
+  .gloss { font-family:'Noto Serif SC'; font-size:16px; color:var(--text-muted); display:block; margin-bottom:-4px; }
+  .wordmark { font-size:44px; font-weight:800; letter-spacing:-1px; }
+  .wordmark .pulse { color: var(--signal); }
+  .tagline-row { font-family:'JetBrains Mono'; font-size:13px; letter-spacing:2px; color:var(--text-muted); }
+  .hero-desc { color:var(--text-secondary); line-height:1.7; max-width:600px; font-size:15px; }
+
+  /* Palette */
+  .swatch-grid { display:grid; grid-template-columns: repeat(auto-fill,minmax(150px,1fr)); gap:14px; }
+  .swatch { border:1px solid var(--border); border-radius:12px; overflow:hidden; background:var(--surface); }
+  .swatch-color { height:64px; }
+  .swatch-meta { padding:10px 12px; }
+  .swatch-meta .name { font-weight:700; font-size:13px; }
+  .swatch-meta .hex { font-family:'JetBrains Mono'; font-size:12px; color:var(--text-secondary); }
+
+  /* Type */
+  .type-row { display:flex; align-items:baseline; gap:16px; padding:14px 0; border-bottom:1px solid var(--border); }
+  .type-row:last-child{border-bottom:none;}
+  .type-label { width:150px; flex-shrink:0; font-family:'JetBrains Mono'; font-size:12px; color:var(--text-muted); }
+  .type-sample.display { font-size:32px; font-weight:800; }
+  .type-sample.h1 { font-size:24px; font-weight:700; }
+  .type-sample.body { font-size:16px; font-weight:500; color:var(--text-secondary); }
+  .type-sample.code { font-family:'JetBrains Mono'; font-size:14px; color:var(--signal); }
+
+  /* Icons */
+  .icon-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:12px; }
+  .icon-card {
+    border:1px solid var(--border); border-radius:12px; background:var(--surface);
+    padding:18px 12px; display:flex; flex-direction:column; align-items:center; gap:10px;
+  }
+  .icon-card svg { width:24px; height:24px; color:var(--text-secondary); }
+  .icon-card .lbl { font-size:11px; color:var(--text-muted); text-align:center; }
+
+  /* Logo lockups */
+  .lockup-grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap:16px; }
+  .lockup { border-radius:16px; padding:32px; display:flex; align-items:center; justify-content:center; border:1px solid var(--border);}
+  .lockup.dark { background:#0B1613; }
+  .lockup.light { background:#F6F4EE; }
+  .lockup.brand { background: var(--signal); }
+  .lockup-cap { font-family:'JetBrains Mono'; font-size:11px; color:var(--text-muted); text-align:center; margin-top:8px; }
+
+  /* Component demo */
+  .demo-panel { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:28px; box-shadow: var(--shadow); }
+  .btn-primary {
+    background: var(--signal); color:#05130F; border:0; border-radius:8px; padding:10px 18px;
+    font-family:'Manrope'; font-weight:700; font-size:14px; cursor:pointer;
+  }
+  .chip { display:inline-block; border-radius:999px; padding:4px 12px; font-weight:700; font-size:12px; font-family:'Manrope'; }
+  .chip--pending { background:var(--accent-amber-bg); color:var(--accent-amber); }
+  .chip--approved { background:var(--signal-tint); color:var(--signal-strong); }
+  .chip--rejected { background:var(--diff-remove-bg); color:var(--diff-remove); }
+  .diff { font-family:'JetBrains Mono'; font-size:13px; border-radius:10px; overflow:hidden; border:1px solid var(--border); margin-top:16px;}
+  .diff div { padding:4px 12px; }
+  .diff .add { background:var(--diff-add-bg); color:var(--diff-add); }
+  .diff .rem { background:var(--diff-remove-bg); color:var(--diff-remove); }
+  .diff .ctx { color: var(--text-muted); }
+  .row-gap { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+
+  footer { margin-top:100px; padding-top:24px; border-top:1px solid var(--border); color:var(--text-muted); font-size:12px; font-family:'JetBrains Mono'; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <svg width="22" height="22" viewBox="0 0 144 144"><rect width="144" height="144" rx="34" fill="#14B896"/><path d="M40 34 H84 L100 50 V118 A6 6 0 0 1 94 124 H40 A6 6 0 0 1 34 118 V40 A6 6 0 0 1 40 34 Z" fill="#0B1613"/><path d="M24 82 H54 L64 60 L76 100 L86 76 L94 82 H124" fill="none" stroke="#F6F4EE" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    GaoPulse — Design System
+  </div>
+  <div class="toggle">
+    <button id="btn-dark" onclick="setTheme('dark')">Dark</button>
+    <button id="btn-light" onclick="setTheme('light')">Light</button>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="eyebrow">稿 · draft → review → ship</div>
+    <div class="hero-mark">
+      <svg width="88" height="88" viewBox="0 0 144 144">
+        <rect width="144" height="144" rx="34" fill="#14B896"/>
+        <path d="M40 34 H84 L100 50 V118 A6 6 0 0 1 94 124 H40 A6 6 0 0 1 34 118 V40 A6 6 0 0 1 40 34 Z" fill="#0B1613"/>
+        <path d="M84 34 L100 50 H90 A6 6 0 0 1 84 44 Z" fill="#F6F4EE" opacity="0.35"/>
+        <path d="M24 82 H54 L64 60 L76 100 L86 76 L94 82 H124" fill="none" stroke="#F6F4EE" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="61" y="52" width="6" height="14" rx="2" fill="#E8543D"/>
+        <rect x="55" y="56" width="18" height="6" rx="2" fill="#E8543D"/>
+        <rect x="80" y="102" width="14" height="6" rx="2" fill="#E8543D"/>
+      </svg>
+      <div>
+        <span class="gloss">稿</span>
+        <div class="wordmark">Gao<span class="pulse">Pulse</span></div>
+      </div>
+    </div>
+    <div class="hero-desc">A cloud developer assistant: edit design docs, issues, and pull requests, send them for LLM review, and land patches on GitHub / GitCode — without leaving your flow.</div>
+  </section>
+
+  <!-- PALETTE -->
+  <section>
+    <div class="eyebrow">01 · Color</div>
+    <h2>Palette</h2>
+    <p class="lede">The primary signal is a warm teal-green, like an "all clear" indicator. Coral marks removals in diffs, amber marks pending states. Purple and its relatives are excluded entirely.</p>
+    <div class="swatch-grid" id="swatch-grid"></div>
+  </section>
+
+  <!-- TYPE -->
+  <section>
+    <div class="eyebrow">02 · Typography</div>
+    <h2>Manrope + JetBrains Mono + Noto Serif SC</h2>
+    <p class="lede">A geometric grotesk for the interface, a monospace face for code and diffs, and a serif CJK glyph reserved for "稿" in the logo.</p>
+    <div class="demo-panel">
+      <div class="type-row"><span class="type-label">display / 800</span><span class="type-sample display">GaoPulse</span></div>
+      <div class="type-row"><span class="type-label">h1 / 700</span><span class="type-sample h1">Send for review</span></div>
+      <div class="type-row"><span class="type-label">body / 500</span><span class="type-sample body">The LLM reviews the design doc and leaves comments right in the text.</span></div>
+      <div class="type-row"><span class="type-label">code / mono</span><span class="type-sample code">gaopulse review --pr 142 --repo core</span></div>
+    </div>
+  </section>
+
+  <!-- LOGO -->
+  <section>
+    <div class="eyebrow">03 · Logo</div>
+    <h2>Mark variants</h2>
+    <p class="lede">A dark "screen" document crossed by a pulse line that turns into diff marks (+/-) at two points. The mark's colors are fixed and independent of the interface theme.</p>
+    <div class="lockup-grid">
+      <div>
+        <div class="lockup brand">
+          <svg width="72" height="72" viewBox="0 0 144 144"><rect width="144" height="144" rx="34" fill="#0B1613"/><path d="M40 34 H84 L100 50 V118 A6 6 0 0 1 94 124 H40 A6 6 0 0 1 34 118 V40 A6 6 0 0 1 40 34 Z" fill="#14B896"/><path d="M24 82 H54 L64 60 L76 100 L86 76 L94 82 H124" fill="none" stroke="#0B1613" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="lockup-cap">primary, on brand fill</div>
+      </div>
+      <div>
+        <div class="lockup dark">
+          <svg width="72" height="72" viewBox="0 0 144 144"><rect width="144" height="144" rx="34" fill="#14B896"/><path d="M40 34 H84 L100 50 V118 A6 6 0 0 1 94 124 H40 A6 6 0 0 1 34 118 V40 A6 6 0 0 1 40 34 Z" fill="#0B1613"/><path d="M24 82 H54 L64 60 L76 100 L86 76 L94 82 H124" fill="none" stroke="#F6F4EE" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="lockup-cap">on dark surface</div>
+      </div>
+      <div>
+        <div class="lockup light">
+          <svg width="72" height="72" viewBox="0 0 144 144"><rect width="144" height="144" rx="34" fill="#0B1613" opacity="0.06"/><path d="M40 34 H84 L100 50 V118 A6 6 0 0 1 94 124 H40 A6 6 0 0 1 34 118 V40 A6 6 0 0 1 40 34 Z" fill="none" stroke="#0B1613" stroke-width="4"/><path d="M24 82 H54 L64 60 L76 100 L86 76 L94 82 H124" fill="none" stroke="#0B1613" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="lockup-cap">monochrome, for watermarks</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ICONS -->
+  <section>
+    <div class="eyebrow">04 · Icons</div>
+    <h2>Interface icon set</h2>
+    <p class="lede">24×24 grid, 1.8px stroke, rounded caps, color inherited via currentColor.</p>
+    <div class="icon-grid" id="icon-grid"></div>
+  </section>
+
+  <!-- COMPONENTS -->
+  <section>
+    <div class="eyebrow">05 · In practice</div>
+    <h2>How it looks in the interface</h2>
+    <div class="demo-panel">
+      <div class="row-gap" style="margin-bottom:18px;">
+        <button class="btn-primary">Send for review</button>
+        <span class="chip chip--pending">Pending review</span>
+        <span class="chip chip--approved">Approved</span>
+        <span class="chip chip--rejected">Changes requested</span>
+      </div>
+      <div class="diff">
+        <div class="ctx">## Design Doc: Auth Service</div>
+        <div class="rem">- Use session tokens without rotation</div>
+        <div class="add">+ Use JWT with rotation every 15 minutes</div>
+        <div class="ctx">## Rollout</div>
+      </div>
+    </div>
+  </section>
+
+  <footer>GAOPULSE · DESIGN SYSTEM V1.0 · NO PURPLE, EVER</footer>
+</div>
+
+<svg style="display:none" id="sprite-holder"></svg>
+
+<script>
+const PALETTE = {
+  light: [
+    ['bg','#F6F4EE'],['surface','#FFFFFF'],['surface-2','#EDEAE1'],['border','#DAD5C8'],
+    ['text-primary','#1B231F'],['text-secondary','#5B6560'],
+    ['signal','#0E9C82'],['signal-strong','#087A66'],
+    ['diff-add','#0E9C82'],['diff-remove','#C1432E'],['accent-amber','#B8770F']
+  ],
+  dark: [
+    ['bg','#0B1613'],['surface','#101E1A'],['surface-2','#16261F'],['border','#223530'],
+    ['text-primary','#EAF2EE'],['text-secondary','#8FA69C'],
+    ['signal','#22E6B5'],['signal-strong','#17C29B'],
+    ['diff-add','#22E6B5'],['diff-remove','#FF6B52'],['accent-amber','#F0B429']
+  ]
+};
+
+function renderSwatches(theme){
+  const grid = document.getElementById('swatch-grid');
+  grid.innerHTML = '';
+  PALETTE[theme].forEach(([name,hex])=>{
+    const el = document.createElement('div');
+    el.className='swatch';
+    el.innerHTML = `<div class="swatch-color" style="background:${hex}"></div>
+      <div class="swatch-meta"><div class="name">${name}</div><div class="hex">${hex}</div></div>`;
+    grid.appendChild(el);
+  });
+}
+
+const ICONS = [
+  ['icon-doc-edit','Design Doc'],['icon-send-review','Send'],['icon-issue','Issue'],
+  ['icon-pull-request','Pull Request'],['icon-patch','Patch'],['icon-llm-review','LLM review'],
+  ['icon-approve','Approve'],['icon-comment','Comment'],['icon-sync','Sync'],
+  ['icon-repo','Repository'],['icon-history','History'],['icon-settings','Settings']
+];
+const ICON_PATHS = {
+  'icon-doc-edit': '<path d="M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v4h4"/><path d="M9 20.5l1-3.2 6.3-6.3a1.4 1.4 0 0 1 2 2L12 19.5l-3 1Z"/>',
+  'icon-send-review': '<path d="M3 12l17-8-6 17-3.5-6.5L3 12Z"/><circle cx="18" cy="6" r="2.6"/>',
+  'icon-issue': '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v6"/><circle cx="12" cy="16.7" r="1.05" fill="currentColor" stroke="none"/>',
+  'icon-pull-request': '<circle cx="7" cy="6" r="2.2"/><circle cx="7" cy="18" r="2.2"/><circle cx="17" cy="9" r="2.2"/><path d="M7 8.2V15.8"/><path d="M7 12c0-3.5 2.8-4.9 5.3-4.9H15"/>',
+  'icon-patch': '<path d="M4 6h9M4 12h6M4 18h9"/><path d="M16 5v4M14 7h4"/><path d="M14 17h4"/>',
+  'icon-llm-review': '<path d="M4 5h14a1.5 1.5 0 0 1 1.5 1.5V15a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4V16.5H4A1.5 1.5 0 0 1 2.5 15V6.5A1.5 1.5 0 0 1 4 5Z"/><path d="M15.2 7.2l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7.7-1.6Z"/>',
+  'icon-approve': '<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.6 2.6L16.2 9"/>',
+  'icon-comment': '<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4.5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/><path d="M7.5 9.5h9M7.5 13h6"/>',
+  'icon-sync': '<path d="M20 8a8 8 0 0 0-14.6-3.2M4 16a8 8 0 0 0 14.6 3.2"/><path d="M20 3v5h-5M4 21v-5h5"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
+  'icon-repo': '<path d="M5 3h11a1 1 0 0 1 1 1v16l-6.5-3.2L4 20V4a1 1 0 0 1 1-1Z"/><path d="M8 7h6"/>',
+  'icon-history': '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2"/><path d="M8 3.5L5 6M16 3.5L19 6"/>',
+  'icon-settings': '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2.4M12 18.1v2.4M20.5 12h-2.4M5.9 12H3.5M17.7 6.3l-1.7 1.7M8 16l-1.7 1.7M17.7 17.7L16 16M8 8L6.3 6.3"/>'
+};
+
+function renderIcons(){
+  const grid = document.getElementById('icon-grid');
+  grid.innerHTML = '';
+  ICONS.forEach(([id,label])=>{
+    const card = document.createElement('div');
+    card.className = 'icon-card';
+    card.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[id]}</svg><div class="lbl">${label}</div>`;
+    grid.appendChild(card);
+  });
+}
+
+function setTheme(t){
+  document.documentElement.setAttribute('data-theme', t);
+  document.getElementById('btn-dark').classList.toggle('active', t==='dark');
+  document.getElementById('btn-light').classList.toggle('active', t==='light');
+  renderSwatches(t);
+}
+
+renderIcons();
+setTheme('dark');
+</script>
+
+</body>
+</html>
