@@ -1,6 +1,5 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@config "../../tailwind.config.js";
 
 :root[data-theme="light"] {
   --bg:            #F6F4EE;
@@ -24,6 +23,7 @@
   --accent-amber-bg:#F7ECD6;
 
   --focus-ring:    #0E9C82;
+  --button-text:   #05130F;
   --shadow:        0 1px 2px rgba(20, 24, 22, .06), 0 8px 24px rgba(20, 24, 22, .06);
 }
 
@@ -49,12 +49,14 @@
   --accent-amber-bg:#332708;
 
   --focus-ring:    #22E6B5;
+  --button-text:   #05130F;
   --shadow:        0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .45);
 }
 
 :root {
   --font-display: 'Manrope', 'Segoe UI', system-ui, sans-serif;
   --font-mono:    'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  --font-cjk:     'Noto Serif SC', 'Songti SC', serif;
 
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -76,8 +78,76 @@ body {
   background: var(--bg);
 }
 
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
-  }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+  padding: var(--space-5);
+}
+
+.input {
+  background: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+  font: 500 0.9375rem var(--font-display);
+  outline: none;
+  transition: border-color .15s ease;
+}
+
+.input:focus {
+  border-color: var(--signal);
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.input:disabled {
+  background: var(--surface-2);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--signal);
+  color: var(--button-text);
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-4);
+  font: 700 0.9375rem var(--font-display);
+  cursor: pointer;
+  transition: background .15s ease;
+}
+
+.btn-primary:hover {
+  background: var(--signal-strong);
+}
+
+.btn-primary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-full);
+  padding: var(--space-1) var(--space-3);
+  font: 700 0.75rem var(--font-display);
+}
+
+.chip--approved { background: var(--signal-tint);      color: var(--signal-strong); }
+.chip--rejected { background: var(--diff-remove-bg);   color: var(--diff-remove); }
+
+@utility text-balance {
+  text-wrap: balance;
 }

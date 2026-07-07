@@ -48,4 +48,14 @@ router.get(
   authController.me.bind(authController)
 );
 
+/**
+ * @route   POST /api/auth/demo-login
+ * @desc    Login as demo user (creates demo user if doesn't exist)
+ * @access  Public
+ */
+router.post(
+  '/demo-login',
+  authController.demoLogin.bind(authController)
+);
+
 export default router;

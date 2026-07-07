@@ -6,7 +6,7 @@ import { z } from 'zod';
 export const createRepositorySchema = z.object({
   project_id: z.string().uuid('Invalid project ID format'),
   provider: z.enum(['github', 'gitcode'], {
-    errorMap: () => ({ message: 'Provider must be either "github" or "gitcode"' })
+    message: 'Provider must be either "github" or "gitcode"'
   }),
   url: z.string().url('Invalid repository URL').min(1, 'Repository URL is required'),
   display_name: z.string().min(1, 'Display name is required').max(255, 'Display name must be less than 255 characters'),

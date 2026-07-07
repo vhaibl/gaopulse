@@ -39,7 +39,9 @@ async function fetchApi(
     throw new ApiError(
       errorData.message || errorData.error || 'Request failed',
       response.status,
-      errorData.details
+      // Carry the full response body so callers can inspect structured
+      // payloads (e.g. 409 conflict: { conflict: true, latest_version })
+      errorData.details !== undefined ? errorData.details : errorData
     );
   }
 
@@ -61,6 +63,100 @@ export const api = {
 
     delete: async (id: string) => {
       return fetchApi(`/api/repositories/${id}`, {
+        method: 'DELETE',
+      });
+    },
+  },
+
+  documents: {
+    listByProject: async (projectId: string) => {
+      return fetchApi(`/api/projects/${projectId}/documents`);
+    },
+
+    create: async (
+      projectId: string,
+      data: { title: string; slug?: string; content?: string }
+    ) => {
+      return fetchApi(`/api/projects/${projectId}/documents`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    },
+
+    get: async (id: string) => {
+      return fetchApi(`/api/documents/${id}`);
+    },
+
+    update: async (id: string, data: { title?: string; slug?: string }) => {
+      return fetchApi(`/api/documents/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      });
+    },
+
+    remove: async (id: string) => {
+      return fetchApi(`/api/documents/${id}`, {
+        method: 'DELETE',
+      });
+    },
+
+    createVersion: async (
+      id: string,
+      data: { content: string; base_version: number }
+    ) => {
+      // On 409 the thrown ApiError.details carries { conflict: true, latest_version }
+      return fetchApi(`/api/documents/${id}/versions`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    },
+
+    listVersions: async (id: string) => {
+      return fetchApi(`/api/documents/${id}/versions`);
+    },
+
+    getVersion: async (id: string, versionNumber: number) => {
+      return fetchApi(`/api/documents/${id}/versions/${versionNumber}`);
+    },
+
+    restoreVersion: async (id: string, versionNumber: number) => {
+      return fetchApi(`/api/documents/${id}/restore/${versionNumber}`, {
+        method: 'POST',
+      });
+    },
+
+    listComments: async (id: string) => {
+      return fetchApi(`/api/documents/${id}/comments`);
+    },
+
+    createComment: async (
+      id: string,
+      data: {
+        content: string;
+        version_id: string;
+        text_selection?: {
+          start_offset: number;
+          end_offset: number;
+          selected_text: string;
+          version_number: number;
+        };
+      }
+    ) => {
+      return fetchApi(`/api/documents/${id}/comments`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    },
+
+    updateComment: async (commentId: string, data: { content: string }) => {
+      return fetchApi(`/api/comments/${commentId}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      });
+    },
+
+    deleteComment: async (commentId: string) => {
+      return fetchApi(`/api/comments/${commentId}`, {
         method: 'DELETE',
       });
     },

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/Button';
 import { api } from '@/lib/api';
 import type { Repository } from '@/types/repository';

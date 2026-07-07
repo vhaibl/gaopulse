@@ -2,31 +2,22 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Input } from '@/components/Input';
-import { Button } from '@/components/Button';
-import { validateEmail, validatePassword } from '@/lib/validation';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
 
-    const emailValidation = validateEmail(email);
-    const passwordValidation = validatePassword(password);
-
-    if (!emailValidation.isValid || !passwordValidation.isValid) {
-      setErrors({
-        email: emailValidation.error,
-        password: passwordValidation.error,
-      });
+    if (!email || !password) {
+      setError('Email and password are required');
       return;
     }
 
-    setErrors({});
     setIsLoading(true);
 
     try {
@@ -43,7 +34,7 @@ export default function LoginPage() {
         window.location.href = '/projects';
       }
     } catch (error: any) {
-      setErrors({ email: error.message || 'Login failed' });
+      setError(error.message || 'Login failed');
       console.error('Login failed:', error);
     } finally {
       setIsLoading(false);
@@ -52,23 +43,36 @@ export default function LoginPage() {
 
   const handleDemoLogin = async () => {
     setIsLoading(true);
-    setErrors({});
+    setError('');
 
     try {
-      const { supabase } = await import('@/lib/supabase');
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: 'demo@gaopulse.com',
-        password: 'demo123456',
+      const response = await fetch('/api/auth/demo-login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
       });
 
-      if (error) throw error;
+      const data = await response.json();
 
-      if (data.session) {
+      if (!response.ok) {
+        throw new Error(data.message || 'Demo login failed');
+      }
+
+      if (data.session?.access_token) {
+        const { supabase } = await import('@/lib/supabase');
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        });
+
+        if (sessionError) throw sessionError;
+
         localStorage.setItem('auth_token', data.session.access_token);
         window.location.href = '/projects';
       }
     } catch (error: any) {
-      setErrors({ email: error.message || 'Demo login failed' });
+      setError(error.message || 'Demo login failed');
       console.error('Demo login failed:', error);
     } finally {
       setIsLoading(false);
@@ -76,62 +80,86 @@ export default function LoginPage() {
   };
 
   return (
-    <div
-      className="min-h-screen flex items-center justify-center px-4"
-      style={{ background: 'var(--bg)' }}
-    >
-      <div
-        className="w-full max-w-md p-8"
+    <div style={{ padding: '0 var(--space-5)' }}>
+      <section
         style={{
-          background: 'var(--surface)',
-          borderRadius: 'var(--radius-md)',
-          border: '1px solid var(--border)',
-          boxShadow: 'var(--shadow)',
+          alignItems: 'center',
+          display: 'flex',
+          gap: 'var(--space-4)',
+          margin: '80px auto var(--space-5)',
+          maxWidth: '400px',
         }}
       >
-        <div className="text-center mb-8">
-          <h1
-            className="text-3xl font-bold mb-2"
-            style={{ color: 'var(--text-primary)' }}
-          >
-            GaoPulse
-          </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-            Sign in to your account
-          </p>
+        <div
+          style={{
+            color: 'var(--text-primary)',
+            flex: '0 0 auto',
+            fontFamily: 'var(--font-cjk)',
+            fontSize: '72px',
+            lineHeight: 1,
+          }}
+        >
+          稿
         </div>
+        <p style={{ color: 'var(--text-secondary)', margin: 0 }}>
+          gǎo is Chinese for &quot;draft&quot; — a document not yet alive. GaoPulse gives it a pulse, carrying it from rough draft to ready-to-ship.
+        </p>
+      </section>
 
-        <form onSubmit={handleLogin} className="space-y-4">
-          <Input
-            id="email"
+      <div
+        className="card"
+        style={{ maxWidth: '400px', margin: '0 auto' }}
+      >
+        <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: 'var(--space-4)' }}>Sign in to GaoPulse</h1>
+        <p
+          style={{
+            color: 'var(--text-secondary)',
+            marginBottom: 'var(--space-5)',
+          }}
+        >
+          Enter your email and password to continue
+        </p>
+
+        {error && (
+          <div
+            className="chip chip--rejected"
+            style={{ marginBottom: 'var(--space-4)', width: '100%' }}
+          >
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleLogin}>
+          <input
+            className="input"
+            name="email"
             type="email"
-            label="Email"
             placeholder="you@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            error={errors.email}
+            required
             disabled={isLoading}
+            style={{ width: '100%', marginBottom: 'var(--space-4)' }}
           />
-
-          <Input
-            id="password"
+          <input
+            className="input"
+            name="password"
             type="password"
-            label="Password"
             placeholder="Enter your password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            error={errors.password}
+            required
             disabled={isLoading}
+            style={{ width: '100%', marginBottom: 'var(--space-4)' }}
           />
-
-          <Button
+          <button
+            className="btn-primary"
             type="submit"
-            variant="primary"
-            className="w-full"
             disabled={isLoading}
+            style={{ width: '100%' }}
           >
             {isLoading ? 'Signing in...' : 'Sign in'}
-          </Button>
+          </button>
         </form>
 
         <div className="relative my-6">
@@ -140,14 +168,23 @@ export default function LoginPage() {
             aria-hidden="true"
           >
             <div
-              className="w-full border-t"
-              style={{ borderColor: 'var(--border)' }}
+              style={{
+                width: '100%',
+                borderTop: '1px solid var(--border)',
+              }}
             />
           </div>
-          <div className="relative flex justify-center text-sm">
+          <div
+            style={{
+              position: 'relative',
+              display: 'flex',
+              justifyContent: 'center',
+              fontSize: '0.875rem',
+            }}
+          >
             <span
-              className="px-2"
               style={{
+                padding: '0 8px',
                 background: 'var(--surface)',
                 color: 'var(--text-muted)',
               }}
@@ -157,30 +194,33 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <Button
+        <button
+          className="btn-primary"
           type="button"
-          variant="secondary"
-          className="w-full"
           onClick={handleDemoLogin}
           disabled={isLoading}
+          style={{ width: '100%' }}
         >
           Continue as Demo User
-        </Button>
-
-        <p
-          className="text-center text-sm mt-6"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          Don&apos;t have an account?{' '}
-          <Link
-            href="/register"
-            style={{ color: 'var(--signal)', fontWeight: 600 }}
-            className="hover:underline"
-          >
-            Register
-          </Link>
-        </p>
+        </button>
       </div>
+
+      <p
+        style={{
+          textAlign: 'center',
+          fontSize: '0.875rem',
+          marginTop: 'var(--space-5)',
+          color: 'var(--text-secondary)',
+        }}
+      >
+        Don&apos;t have an account?{' '}
+        <Link
+          href="/register"
+          style={{ color: 'var(--signal)', fontWeight: 600 }}
+        >
+          Register
+        </Link>
+      </p>
     </div>
   );
 }

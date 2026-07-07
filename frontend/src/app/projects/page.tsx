@@ -17,9 +17,7 @@ export default function ProjectsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
-  const [showCreateModal, setShowCreateModal] = useState(false);
   const [newProject, setNewProject] = useState({ name: '', description: '' });
-  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     checkAuth();
@@ -71,7 +69,6 @@ export default function ProjectsPage() {
     e.preventDefault();
     if (!newProject.name.trim()) return;
 
-    setCreating(true);
     try {
       const { supabase } = await import('@/lib/supabase');
       const { data, error } = await supabase
@@ -87,13 +84,10 @@ export default function ProjectsPage() {
       if (error) throw error;
 
       setProjects([data, ...projects]);
-      setShowCreateModal(false);
       setNewProject({ name: '', description: '' });
     } catch (error: any) {
       console.error('Failed to create project:', error);
       alert('Failed to create project: ' + error.message);
-    } finally {
-      setCreating(false);
     }
   };
 
@@ -140,7 +134,7 @@ export default function ProjectsPage() {
               Manage your GitHub and GitCode repositories
             </p>
           </div>
-          <Button variant="primary" onClick={() => setShowCreateModal(true)}>
+          <Button variant="primary" onClick={handleCreateProject}>
             New Project
           </Button>
         </div>
@@ -151,7 +145,7 @@ export default function ProjectsPage() {
             <p className="text-lg mb-4" style={{ color: 'var(--text-secondary)' }}>
               No projects yet
             </p>
-            <Button variant="primary" onClick={() => setShowCreateModal(true)}>
+            <Button variant="primary" onClick={handleCreateProject}>
               Create your first project
             </Button>
           </div>
@@ -165,6 +159,7 @@ export default function ProjectsPage() {
                 style={{
                   background: 'var(--surface)',
                   borderColor: 'var(--border)',
+                  boxShadow: 'var(--shadow)',
                 }}
               >
                 <h3 className="text-xl font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>

@@ -91,7 +91,7 @@ export default function ProjectDetailPage() {
           <Link
             href={`/projects/${projectId}/repositories`}
             className="block p-6 rounded-lg border hover:shadow-lg transition-shadow"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)', boxShadow: 'var(--shadow)' }}
           >
             <h2 className="text-xl font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
               Repositories
@@ -103,7 +103,7 @@ export default function ProjectDetailPage() {
 
           <div
             className="block p-6 rounded-lg border opacity-60"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)', boxShadow: 'var(--shadow)' }}
           >
             <h2 className="text-xl font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
               Issues
@@ -115,7 +115,7 @@ export default function ProjectDetailPage() {
 
           <div
             className="block p-6 rounded-lg border opacity-60"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)', boxShadow: 'var(--shadow)' }}
           >
             <h2 className="text-xl font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
               Pull Requests
@@ -125,21 +125,22 @@ export default function ProjectDetailPage() {
             </p>
           </div>
 
-          <div
-            className="block p-6 rounded-lg border opacity-60"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+          <Link
+            href={`/projects/${projectId}/documents`}
+            className="block p-6 rounded-lg border hover:shadow-lg transition-shadow"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)', boxShadow: 'var(--shadow)' }}
           >
             <h2 className="text-xl font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
               Documents
             </h2>
             <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-              Coming in Phase 6
+              Collaborative markdown docs with versioning
             </p>
-          </div>
+          </Link>
 
           <div
             className="block p-6 rounded-lg border opacity-60"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)', boxShadow: 'var(--shadow)' }}
           >
             <h2 className="text-xl font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
               Members

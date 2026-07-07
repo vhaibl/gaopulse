@@ -330,17 +330,17 @@ async function seed(): Promise<void> {
     const relations = [
       {
         issue_id: createdIssues[0].id, // Auth issue
-        pull_request_id: createdPRs[0].id, // Auth PR
+        pr_id: createdPRs[0].id, // Auth PR
         relation_type: 'fixes'
       },
       {
         issue_id: createdIssues[1].id, // Memory leak issue
-        pull_request_id: createdPRs[1].id, // Memory leak PR
+        pr_id: createdPRs[1].id, // Memory leak PR
         relation_type: 'fixes'
       },
       {
         issue_id: createdIssues[4].id, // DB optimization issue
-        pull_request_id: createdPRs[2].id, // DB optimization PR
+        pr_id: createdPRs[2].id, // DB optimization PR
         relation_type: 'fixes'
       }
     ];
@@ -359,19 +359,15 @@ async function seed(): Promise<void> {
     const issueComments = [
       {
         issue_id: createdIssues[1].id, // Memory leak issue
-        provider_comment_id: 1001,
-        author: 'demouser',
-        body: 'I\'m investigating this. Initial profiling shows the cache is not evicting old entries.',
-        created_at_provider: new Date(now.getTime() - 1 * 24 * 60 * 60 * 1000).toISOString(),
-        updated_at_provider: new Date(now.getTime() - 1 * 24 * 60 * 60 * 1000).toISOString()
+        user_id: demoUser.id,
+        content: 'I\'m investigating this. Initial profiling shows the cache is not evicting old entries.',
+        created_at: new Date(now.getTime() - 1 * 24 * 60 * 60 * 1000).toISOString()
       },
       {
         issue_id: createdIssues[1].id,
-        provider_comment_id: 1002,
-        author: 'contributor1',
-        body: 'Good find! We should also check if there are any event listeners not being cleaned up.',
-        created_at_provider: new Date(now.getTime() - 12 * 60 * 60 * 1000).toISOString(),
-        updated_at_provider: new Date(now.getTime() - 12 * 60 * 60 * 1000).toISOString()
+        user_id: demoUser.id,
+        content: 'Good find! We should also check if there are any event listeners not being cleaned up.',
+        created_at: new Date(now.getTime() - 12 * 60 * 60 * 1000).toISOString()
       }
     ];
 

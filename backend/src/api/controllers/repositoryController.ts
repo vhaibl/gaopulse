@@ -166,7 +166,8 @@ export class RepositoryController {
       }
 
       // Verify user has access to the project
-      const canAccess = await canAccessProject(supabase, userId, projectId);
+      const projectIdStr = Array.isArray(projectId) ? projectId[0] : projectId;
+      const canAccess = await canAccessProject(supabase, userId, projectIdStr);
       if (!canAccess) {
         res.status(403).json({
           error: 'Forbidden',

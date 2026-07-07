@@ -9,7 +9,7 @@ export class ValidationController {
     try {
       const userId = req.user?.id;
       const supabase = req.supabase;
-      const projectId = req.params.projectId;
+      const projectId = Array.isArray(req.params.projectId) ? req.params.projectId[0] : req.params.projectId;
 
       if (!userId || !supabase) {
         res.status(401).json({ error: 'Unauthorized', message: 'User authentication required' });
