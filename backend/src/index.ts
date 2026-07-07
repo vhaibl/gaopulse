@@ -5,8 +5,10 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { logger } from './utils/logger';
 import authRoutes from './api/routes/authRoutes';
+import projectRoutes from './api/routes/projectRoutes';
 import repositoryRoutes from './api/routes/repositoryRoutes';
 import documentRoutes from './api/routes/documentRoutes';
+import syncRoutes from './api/routes/syncRoutes';
 
 // Load .env from project root
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
@@ -45,9 +47,15 @@ app.get('/api', (_req: Request, res: Response) => {
 // Auth routes
 app.use('/api/auth', authRoutes);
 
+// Project routes
+app.use('/api/projects', projectRoutes);
+
 // Repository routes
 app.use('/api/repositories', repositoryRoutes);
 app.use('/api', repositoryRoutes);
+
+// Sync routes (issues and pull requests)
+app.use('/api/repositories', syncRoutes);
 
 // Document routes (/api/projects/:projectId/documents, /api/documents/..., /api/comments/...)
 app.use('/api', documentRoutes);
