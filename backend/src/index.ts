@@ -50,12 +50,12 @@ app.use('/api/auth', authRoutes);
 // Project routes
 app.use('/api/projects', projectRoutes);
 
+// Sync routes (issues and pull requests) - MUST BE BEFORE repositoryRoutes
+app.use('/api/repositories', syncRoutes);
+
 // Repository routes
 app.use('/api/repositories', repositoryRoutes);
 app.use('/api', repositoryRoutes);
-
-// Sync routes (issues and pull requests)
-app.use('/api/repositories', syncRoutes);
 
 // Document routes (/api/projects/:projectId/documents, /api/documents/..., /api/comments/...)
 app.use('/api', documentRoutes);

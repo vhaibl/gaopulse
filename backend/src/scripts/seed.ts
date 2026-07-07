@@ -359,13 +359,13 @@ async function seed(): Promise<void> {
     const issueComments = [
       {
         issue_id: createdIssues[1].id, // Memory leak issue
-        user_id: demoUser.id,
+        user_id: userId,
         content: 'I\'m investigating this. Initial profiling shows the cache is not evicting old entries.',
         created_at: new Date(now.getTime() - 1 * 24 * 60 * 60 * 1000).toISOString()
       },
       {
         issue_id: createdIssues[1].id,
-        user_id: demoUser.id,
+        user_id: userId,
         content: 'Good find! We should also check if there are any event listeners not being cleaned up.',
         created_at: new Date(now.getTime() - 12 * 60 * 60 * 1000).toISOString()
       }
