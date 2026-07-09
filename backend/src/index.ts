@@ -9,6 +9,9 @@ import projectRoutes from './api/routes/projectRoutes';
 import repositoryRoutes from './api/routes/repositoryRoutes';
 import documentRoutes from './api/routes/documentRoutes';
 import syncRoutes from './api/routes/syncRoutes';
+import issuesRoutes from './api/routes/issuesRoutes';
+import agentRoutes from './api/routes/agentRoutes';
+import orchestrationRoutes from './api/routes/orchestrationRoutes';
 
 // Load .env from project root
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
@@ -57,8 +60,18 @@ app.use('/api/repositories', syncRoutes);
 app.use('/api/repositories', repositoryRoutes);
 app.use('/api', repositoryRoutes);
 
+// Issues and PRs routes (relations)
+app.use('/api/issues', issuesRoutes);
+app.use('/api', issuesRoutes);
+
 // Document routes (/api/projects/:projectId/documents, /api/documents/..., /api/comments/...)
 app.use('/api', documentRoutes);
+
+// Agent monitoring routes
+app.use('/api/agents', agentRoutes);
+
+// Orchestration control panel routes
+app.use('/api/orchestration', orchestrationRoutes);
 
 // Error handling
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

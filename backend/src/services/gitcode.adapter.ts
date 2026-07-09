@@ -25,24 +25,36 @@ export interface GitCodePaginationOptions {
 
 export interface GitCodeIssue {
   id: number;
-  iid: number; // GitCode uses iid (internal ID) instead of number
+  number: string; // GitCode uses number (string) for issues, not iid
   title: string;
-  state: 'opened' | 'closed';
+  state: 'opened' | 'open' | 'closed';
   description: string | null;
-  author: {
+  body?: string | null; // Some responses use 'body' instead of 'description'
+  user?: {
+    login: string;
+    id: number | string;
+    avatar_url: string;
+  };
+  author?: {
     username: string;
     id: number;
     avatar_url: string;
   };
-  labels: Array<string>; // GitCode uses simple string array
-  assignees: Array<{
-    username: string;
+  labels: Array<{
     id: number;
+    name: string;
+    color: string;
+  }> | Array<string>; // Can be either object or string array
+  assignees: Array<{
+    username?: string;
+    login?: string;
+    id: number | string;
   }>;
   created_at: string;
   updated_at: string;
   closed_at: string | null;
   web_url: string;
+  html_url?: string;
 }
 
 export interface GitCodeMergeRequest {
@@ -51,17 +63,27 @@ export interface GitCodeMergeRequest {
   title: string;
   state: 'opened' | 'closed' | 'merged';
   description: string | null;
-  author: {
+  user: {
+    login: string;
+    id: number | string;
+    avatar_url: string;
+  };
+  author?: {
     username: string;
     id: number;
     avatar_url: string;
   };
   source_branch: string;
   target_branch: string;
-  labels: Array<string>;
-  assignees: Array<{
-    username: string;
+  labels: Array<{
     id: number;
+    name: string;
+    color: string;
+  }> | Array<string>; // Can be either object or string array
+  assignees: Array<{
+    username?: string;
+    login?: string;
+    id: number | string;
   }>;
   created_at: string;
   updated_at: string;
@@ -78,6 +100,12 @@ export interface GitCodeListOptions extends GitCodePaginationOptions {
   sort?: 'created_at' | 'updated_at';
   order_by?: 'created_at' | 'updated_at';
   labels?: string;
+}
+
+export interface GitCodeSearchOptions extends GitCodePaginationOptions {
+  state?: 'opened' | 'closed' | 'all';
+  sort?: 'created_at' | 'updated_at';
+  order_by?: 'created_at' | 'updated_at';
 }
 
 interface CachedResponse {
@@ -116,7 +144,7 @@ export class GitCodeAdapter {
 
   constructor(
     private readonly token: string,
-    baseURL = 'https://gitcode.com/api/v5',
+    baseURL = 'https://api.gitcode.com/api/v5',
     authType: 'Bearer' | 'PRIVATE-TOKEN' = 'PRIVATE-TOKEN'
   ) {
     const headers: Record<string, string> = {
@@ -234,6 +262,36 @@ export class GitCodeAdapter {
       logger.error('Failed to list issues', {
         owner,
         repo,
+        error: this.formatError(error),
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Search issues within a repository
+   * GitCode endpoint: GET /search/issues?q=query&repo=owner/repo
+   */
+  async searchIssues(
+    owner: string,
+    repo: string,
+    query: string,
+    options: GitCodeSearchOptions = {}
+  ): Promise<GitCodeApiResponse<GitCodeIssue[]>> {
+    const params = this.buildSearchParams(owner, repo, query, options);
+
+    try {
+      const response = await this.client.get<GitCodeIssue[]>(
+        '/search/issues',
+        { params }
+      );
+
+      return this.formatResponse(response);
+    } catch (error) {
+      logger.error('Failed to search issues', {
+        owner,
+        repo,
+        query,
         error: this.formatError(error),
       });
       throw error;
@@ -459,6 +517,32 @@ export class GitCodeAdapter {
   clearCache(): void {
     this.cache.clear();
     logger.debug('GitCode API cache cleared');
+  }
+
+  /**
+   * Build search parameters from options
+   */
+  private buildSearchParams(
+    owner: string,
+    repo: string,
+    query: string,
+    options: GitCodeSearchOptions
+  ): Record<string, any> {
+    const params: Record<string, any> = {};
+
+    params.q = query.trim();
+    params.repo = `${owner}/${repo}`;
+
+    if (options.page !== undefined) params.page = options.page;
+    // GitCode /search/issues endpoint uses 'limit' (max 50) instead of 'per_page'
+    if (options.per_page !== undefined) {
+      params.limit = Math.min(options.per_page, 50);
+    }
+    if (options.state && options.state !== 'all') params.state = options.state;
+    if (options.sort) params.sort = options.sort;
+    if (options.order_by) params.order_by = options.order_by;
+
+    return params;
   }
 
   /**

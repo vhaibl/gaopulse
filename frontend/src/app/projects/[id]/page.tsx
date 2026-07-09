@@ -101,29 +101,31 @@ export default function ProjectDetailPage() {
             </p>
           </Link>
 
-          <div
-            className="block p-6 rounded-lg border opacity-60"
+          <Link
+            href={`/projects/${projectId}/issues`}
+            className="block p-6 rounded-lg border hover:shadow-lg transition-shadow"
             style={{ background: 'var(--surface)', borderColor: 'var(--border)', boxShadow: 'var(--shadow)' }}
           >
             <h2 className="text-xl font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
               Issues
             </h2>
             <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-              Coming in Phase 2
+              View and manage issues from all repositories
             </p>
-          </div>
+          </Link>
 
-          <div
-            className="block p-6 rounded-lg border opacity-60"
+          <Link
+            href={`/projects/${projectId}/pulls`}
+            className="block p-6 rounded-lg border hover:shadow-lg transition-shadow"
             style={{ background: 'var(--surface)', borderColor: 'var(--border)', boxShadow: 'var(--shadow)' }}
           >
             <h2 className="text-xl font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
               Pull Requests
             </h2>
             <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-              Coming in Phase 2
+              View and manage pull requests from all repositories
             </p>
-          </div>
+          </Link>
 
           <Link
             href={`/projects/${projectId}/documents`}

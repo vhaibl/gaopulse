@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { Manrope, JetBrains_Mono, Noto_Serif_SC } from 'next/font/google';
 import '../styles/globals.css';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
+import { QueryProvider } from '@/lib/query-client';
+import GlobalSyncIndicator from '@/components/GlobalSyncIndicator';
 
 const manrope = Manrope({
   subsets: ['latin'],
@@ -46,8 +48,11 @@ export default function RootLayout({
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
       </head>
       <body className={manrope.className}>
-        <Breadcrumbs />
-        {children}
+        <QueryProvider>
+          <GlobalSyncIndicator />
+          <Breadcrumbs />
+          {children}
+        </QueryProvider>
       </body>
     </html>
   );

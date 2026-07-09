@@ -1,11 +1,15 @@
 import { CacheService, CachedIssue, CachedPullRequest } from './cache.service';
-import { GitHubAdapter, GitHubIssue, GitHubPullRequest } from './github.adapter';
-import { GitCodeAdapter, GitCodeIssue, GitCodeMergeRequest } from './gitcode.adapter';
+import { GitHubAdapter, GitHubApiResponse, GitHubIssue, GitHubPullRequest } from './github.adapter';
+import { GitCodeAdapter, GitCodeApiResponse, GitCodeIssue, GitCodeMergeRequest } from './gitcode.adapter';
 import { extractLinkedPRs, LinkedPR } from '../utils/prLinkExtractor';
+import RateLimitService from './rateLimit.service';
 import { logger } from '../utils/logger';
 import { v4 as uuidv4 } from 'uuid';
+import { SupabaseClient } from '@supabase/supabase-js';
 
 type ProviderType = 'github' | 'gitcode';
+type SyncType = 'issues' | 'pull_requests' | 'full';
+type SyncStatus = 'pending' | 'running' | 'completed' | 'failed';
 
 interface SyncOptions {
   force?: boolean; // Force sync even if cache is fresh
@@ -17,6 +21,7 @@ interface SyncResult {
   cached: number;
   errors: number;
   linkedPRsFound: number;
+  jobId?: string;
 }
 
 /**
@@ -25,11 +30,183 @@ interface SyncResult {
  * with ETag support and linked PR extraction
  */
 export class IssueCacheService {
+  private rateLimitService?: RateLimitService;
+
   constructor(
     private cacheService: CacheService,
     private githubAdapter?: GitHubAdapter,
-    private gitcodeAdapter?: GitCodeAdapter
-  ) {}
+    private gitcodeAdapter?: GitCodeAdapter,
+    private supabase?: SupabaseClient
+  ) {
+    if (supabase) {
+      this.rateLimitService = new RateLimitService(supabase);
+    }
+  }
+
+  // ============================================================================
+  // ISSUE-PR RELATIONS
+  // ============================================================================
+
+  /**
+   * Create issue-PR relations from extracted links
+   */
+  private async createIssuePRRelations(
+    repositoryId: string,
+    linkedPRsMap: Map<number, LinkedPR[]>
+  ): Promise<void> {
+    if (!this.supabase || linkedPRsMap.size === 0) return;
+
+    try {
+      // Get all issues and PRs for this repository to map provider IDs to UUIDs
+      const { data: issues, error: issuesError } = await this.supabase
+        .from('issues')
+        .select('id, provider_issue_id')
+        .eq('repository_id', repositoryId);
+
+      if (issuesError) {
+        logger.error('Failed to fetch issues for relation mapping', { error: issuesError });
+        return;
+      }
+
+      const { data: prs, error: prsError } = await this.supabase
+        .from('pull_requests')
+        .select('id, provider_pr_id')
+        .eq('repository_id', repositoryId);
+
+      if (prsError) {
+        logger.error('Failed to fetch PRs for relation mapping', { error: prsError });
+        return;
+      }
+
+      // Create lookup maps
+      const issueMap = new Map(
+        (issues || []).map(i => [i.provider_issue_id, i.id])
+      );
+      const prMap = new Map(
+        (prs || []).map(p => [p.provider_pr_id, p.id])
+      );
+
+      // Build relations
+      const relations: Array<{
+        issue_id: string;
+        pr_id: string;
+        relation_type: 'fixes' | 'references';
+      }> = [];
+
+      for (const [issueNumber, linkedPRs] of linkedPRsMap.entries()) {
+        const issueId = issueMap.get(issueNumber);
+        if (!issueId) continue;
+
+        for (const linkedPR of linkedPRs) {
+          const prId = prMap.get(linkedPR.prNumber);
+          if (!prId) continue;
+
+          // Determine relation type from keyword
+          const relationKeyword = linkedPR.keyword.toLowerCase();
+          const isFixesKeyword = ['fix', 'fixes', 'fixed', 'close', 'closes', 'closed', 'resolve', 'resolves', 'resolved'].includes(relationKeyword);
+
+          relations.push({
+            issue_id: issueId,
+            pr_id: prId,
+            relation_type: isFixesKeyword ? 'fixes' : 'references',
+          });
+        }
+      }
+
+      if (relations.length === 0) return;
+
+      // Upsert relations (ignore duplicates)
+      const { error: relationsError } = await this.supabase
+        .from('issue_pr_relations')
+        .upsert(relations, {
+          onConflict: 'issue_id,pr_id',
+          ignoreDuplicates: true,
+        });
+
+      if (relationsError) {
+        logger.error('Failed to create issue-PR relations', { error: relationsError });
+      } else {
+        logger.info('Created issue-PR relations', {
+          repositoryId,
+          count: relations.length,
+        });
+      }
+    } catch (error) {
+      logger.error('Exception creating issue-PR relations', { repositoryId, error });
+    }
+  }
+
+  // ============================================================================
+  // SYNC JOB MANAGEMENT
+  // ============================================================================
+
+  /**
+   * Create a sync job record
+   */
+  private async createSyncJob(
+    repositoryId: string,
+    syncType: SyncType
+  ): Promise<string | null> {
+    if (!this.supabase) return null;
+
+    try {
+      const { data, error } = await this.supabase
+        .from('sync_jobs')
+        .insert({
+          repository_id: repositoryId,
+          sync_type: syncType,
+          status: 'pending' as SyncStatus,
+        })
+        .select('id')
+        .single();
+
+      if (error) {
+        logger.error('Failed to create sync job:', error);
+        return null;
+      }
+
+      return data?.id || null;
+    } catch (error) {
+      logger.error('Exception creating sync job:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Update sync job status
+   */
+  private async updateSyncJob(
+    jobId: string,
+    status: SyncStatus,
+    errorMessage?: string
+  ): Promise<void> {
+    if (!this.supabase || !jobId) return;
+
+    try {
+      const updates: any = { status };
+
+      if (status === 'running') {
+        updates.started_at = new Date().toISOString();
+      } else if (status === 'completed' || status === 'failed') {
+        updates.completed_at = new Date().toISOString();
+      }
+
+      if (errorMessage) {
+        updates.error_message = errorMessage;
+      }
+
+      const { error } = await this.supabase
+        .from('sync_jobs')
+        .update(updates)
+        .eq('id', jobId);
+
+      if (error) {
+        logger.error('Failed to update sync job:', error);
+      }
+    } catch (error) {
+      logger.error('Exception updating sync job:', error);
+    }
+  }
 
   // ============================================================================
   // ISSUE SYNC
@@ -54,8 +231,33 @@ export class IssueCacheService {
       linkedPRsFound: 0,
     };
 
+    // Create sync job
+    const jobId = await this.createSyncJob(repositoryId, 'issues');
+    result.jobId = jobId || undefined;
+
     try {
-      // Update sync status to running
+      // Check rate limit before making API request
+      if (this.rateLimitService && !options.force) {
+        const rateLimitCheck = await this.rateLimitService.canMakeRequest(
+          repositoryId,
+          provider,
+          10 // Minimum 10 requests remaining
+        );
+
+        if (!rateLimitCheck.allowed) {
+          const error = new Error(rateLimitCheck.reason || 'Rate limit exceeded');
+          logger.warn('Rate limit check failed', { repositoryId, provider, reason: rateLimitCheck.reason });
+
+          if (jobId) {
+            await this.updateSyncJob(jobId, 'failed', rateLimitCheck.reason);
+          }
+
+          throw error;
+        }
+      }
+
+      // Update job and cache metadata to running
+      if (jobId) await this.updateSyncJob(jobId, 'running');
       this.cacheService.updateIssuesSyncMetadata(repositoryId, null, 'running');
 
       // Get existing sync metadata for ETag
@@ -77,10 +279,20 @@ export class IssueCacheService {
         responseEtag = response.etag;
         wasCached = response.cached;
 
+        // Update rate limit tracker
+        if (this.rateLimitService && response.rateLimit) {
+          await this.rateLimitService.updateRateLimit(repositoryId, provider, {
+            requests_remaining: response.rateLimit.remaining,
+            requests_limit: response.rateLimit.limit,
+            reset_at: response.rateLimit.reset,
+          });
+        }
+
         // If 304 Not Modified (cached response), no need to update
         if (wasCached && existingEtag === responseEtag) {
           logger.info('Issues not modified (304), using cache', { repositoryId });
           this.cacheService.updateIssuesSyncMetadata(repositoryId, responseEtag || null, 'completed');
+          if (jobId) await this.updateSyncJob(jobId, 'completed');
           result.cached = issues.length;
           return result;
         }
@@ -101,9 +313,19 @@ export class IssueCacheService {
         responseEtag = response.etag;
         wasCached = response.cached;
 
+        // Update rate limit tracker
+        if (this.rateLimitService && response.rateLimit) {
+          await this.rateLimitService.updateRateLimit(repositoryId, provider, {
+            requests_remaining: response.rateLimit.remaining,
+            requests_limit: response.rateLimit.limit,
+            reset_at: response.rateLimit.reset,
+          });
+        }
+
         if (wasCached && existingEtag === responseEtag) {
           logger.info('Issues not modified (304), using cache', { repositoryId });
           this.cacheService.updateIssuesSyncMetadata(repositoryId, responseEtag || null, 'completed');
+          if (jobId) await this.updateSyncJob(jobId, 'completed');
           result.cached = issues.length;
           return result;
         }
@@ -111,10 +333,19 @@ export class IssueCacheService {
 
       // Transform and cache issues
       const cachedIssues: Array<Omit<CachedIssue, 'cached_at'>> = [];
+      const linkedPRsMap = new Map<number, LinkedPR[]>();
 
       for (const issue of issues) {
         try {
           const cachedIssue = this.transformIssueToCache(issue, repositoryId, provider);
+
+          // Skip issues with invalid provider_issue_id
+          if (!cachedIssue.provider_issue_id || cachedIssue.provider_issue_id === 0) {
+            logger.warn('Skipping issue with invalid provider_issue_id', { issue });
+            result.errors++;
+            continue;
+          }
+
           cachedIssues.push(cachedIssue);
 
           // Extract linked PRs from issue body
@@ -122,6 +353,7 @@ export class IssueCacheService {
           result.linkedPRsFound += linkedPRs.length;
 
           if (linkedPRs.length > 0) {
+            linkedPRsMap.set(cachedIssue.provider_issue_id, linkedPRs);
             logger.debug('Found linked PRs in issue', {
               issueNumber: cachedIssue.provider_issue_id,
               linkedPRs: linkedPRs.map((pr) => pr.prNumber),
@@ -135,10 +367,51 @@ export class IssueCacheService {
         }
       }
 
-      // Batch cache issues
+      // Batch save issues to Supabase
+      if (cachedIssues.length > 0 && this.supabase) {
+        // Transform issues for Supabase (convert timestamps to ISO strings, parse JSON fields)
+        const supabaseIssues = cachedIssues.map(issue => ({
+          id: issue.id,
+          repository_id: issue.repository_id,
+          provider_issue_id: issue.provider_issue_id,
+          title: issue.title,
+          body: issue.body,
+          state: issue.state,
+          author: issue.author,
+          labels: JSON.parse(issue.labels),
+          assignees: JSON.parse(issue.assignees),
+          created_at_provider: new Date(issue.created_at_provider * 1000).toISOString(),
+          updated_at_provider: new Date(issue.updated_at_provider * 1000).toISOString(),
+          closed_at_provider: issue.closed_at_provider
+            ? new Date(issue.closed_at_provider * 1000).toISOString()
+            : null,
+          etag: issue.etag,
+        }));
+
+        const { error: upsertError } = await this.supabase
+          .from('issues')
+          .upsert(supabaseIssues, {
+            onConflict: 'repository_id,provider_issue_id',
+            ignoreDuplicates: false,
+          });
+
+        if (upsertError) {
+          logger.error('Failed to upsert issues to Supabase', { error: upsertError });
+          result.errors += cachedIssues.length;
+          throw new Error(`Failed to save issues to database: ${upsertError.message}`);
+        }
+
+        this.cacheService.recordCacheOperation(repositoryId, 'issues', 'write');
+
+        // Create issue-PR relations after issues are saved
+        if (linkedPRsMap.size > 0) {
+          await this.createIssuePRRelations(repositoryId, linkedPRsMap);
+        }
+      }
+
+      // Cache issues in SQLite
       if (cachedIssues.length > 0) {
         this.cacheService.cacheIssues(cachedIssues);
-        this.cacheService.recordCacheOperation(repositoryId, 'issues', 'write');
       }
 
       // Update sync metadata with new ETag
@@ -148,11 +421,233 @@ export class IssueCacheService {
         'completed'
       );
 
+      // Mark job as completed
+      if (jobId) await this.updateSyncJob(jobId, 'completed');
+
       logger.info('Issue sync completed', { repositoryId, result });
       return result;
     } catch (error) {
       logger.error('Issue sync failed', { repositoryId, error });
       this.cacheService.updateIssuesSyncMetadata(repositoryId, null, 'failed');
+
+      // Mark job as failed
+      if (jobId) {
+        await this.updateSyncJob(
+          jobId,
+          'failed',
+          error instanceof Error ? error.message : 'Unknown error'
+        );
+      }
+
+      throw error;
+    }
+  }
+
+  /**
+   * Search issues from API and sync results to cache/DB
+   */
+  async searchAndSyncIssues(
+    repositoryId: string,
+    owner: string,
+    repo: string,
+    provider: ProviderType,
+    query: string
+  ): Promise<{ found: number; synced: number; cached: number; errors: number; etag?: string }> {
+    logger.info('Starting issue search and sync', {
+      repositoryId,
+      owner,
+      repo,
+      provider,
+      query,
+    });
+
+    const result = {
+      found: 0,
+      synced: 0,
+      cached: 0,
+      errors: 0,
+      etag: undefined as string | undefined,
+    };
+
+    try {
+      let issues: Array<GitHubIssue | GitCodeIssue> = [];
+      let wasCached = false;
+
+      if (provider === 'github' && this.githubAdapter) {
+        const searchResponses: GitHubApiResponse<GitHubIssue[]>[] = [];
+        let page = 1;
+        const perPage = 100;
+
+        while (true) {
+          const response = await this.githubAdapter.searchIssues(owner, repo, query, {
+            page,
+            per_page: perPage,
+          });
+          searchResponses.push(response);
+
+          if (page === 1) {
+            result.etag = response.etag;
+            wasCached = response.cached;
+          }
+
+          if (response.data.length === 0) {
+            break;
+          }
+
+          issues.push(...response.data);
+
+          if (response.data.length < perPage) {
+            break;
+          }
+
+          page++;
+
+          if (response.rateLimit.remaining < 10) {
+            logger.warn('Approaching GitHub search rate limit, pausing pagination', {
+              remaining: response.rateLimit.remaining,
+              reset: response.rateLimit.reset,
+            });
+            break;
+          }
+        }
+
+        const lastResponse = searchResponses[searchResponses.length - 1];
+        if (this.rateLimitService && lastResponse?.rateLimit) {
+          await this.rateLimitService.updateRateLimit(repositoryId, provider, {
+            requests_remaining: lastResponse.rateLimit.remaining,
+            requests_limit: lastResponse.rateLimit.limit,
+            reset_at: lastResponse.rateLimit.reset,
+          });
+        }
+      } else if (provider === 'gitcode' && this.gitcodeAdapter) {
+        const searchResponses: GitCodeApiResponse<GitCodeIssue[]>[] = [];
+        let page = 1;
+        const perPage = 50; // GitCode /search/issues max limit is 50
+
+        while (true) {
+          const response = await this.gitcodeAdapter.searchIssues(owner, repo, query, {
+            page,
+            per_page: perPage,
+          });
+          searchResponses.push(response);
+
+          if (page === 1) {
+            result.etag = response.etag;
+            wasCached = response.cached;
+          }
+
+          if (response.data.length === 0) {
+            break;
+          }
+
+          issues.push(...response.data);
+
+          if (response.data.length < perPage) {
+            break;
+          }
+
+          page++;
+
+          if (response.rateLimit.remaining < 10) {
+            logger.warn('Approaching GitCode search rate limit, pausing pagination', {
+              remaining: response.rateLimit.remaining,
+              reset: response.rateLimit.reset,
+            });
+            break;
+          }
+        }
+
+        const lastResponse = searchResponses[searchResponses.length - 1];
+        if (this.rateLimitService && lastResponse?.rateLimit) {
+          await this.rateLimitService.updateRateLimit(repositoryId, provider, {
+            requests_remaining: lastResponse.rateLimit.remaining,
+            requests_limit: lastResponse.rateLimit.limit,
+            reset_at: lastResponse.rateLimit.reset,
+          });
+        }
+      } else {
+        throw new Error(`Adapter not configured for provider: ${provider}`);
+      }
+
+      result.found = issues.length;
+      if (wasCached) {
+        result.cached = issues.length;
+      }
+
+      // Transform and cache issues
+      const cachedIssues: Array<Omit<CachedIssue, 'cached_at'>> = [];
+      const linkedPRsMap = new Map<number, LinkedPR[]>();
+
+      for (const issue of issues) {
+        try {
+          const cachedIssue = this.transformIssueToCache(issue, repositoryId, provider);
+
+          if (!cachedIssue.provider_issue_id || cachedIssue.provider_issue_id === 0) {
+            logger.warn('Skipping searched issue with invalid provider_issue_id', { issue });
+            result.errors++;
+            continue;
+          }
+
+          cachedIssues.push(cachedIssue);
+
+          const linkedPRs = extractLinkedPRs(cachedIssue.body);
+          if (linkedPRs.length > 0) {
+            linkedPRsMap.set(cachedIssue.provider_issue_id, linkedPRs);
+          }
+
+          result.synced++;
+        } catch (error) {
+          logger.error('Failed to transform searched issue', { issue, error });
+          result.errors++;
+        }
+      }
+
+      // Batch save issues to Supabase
+      if (cachedIssues.length > 0 && this.supabase) {
+        const supabaseIssues = cachedIssues.map((issue) => ({
+          id: issue.id,
+          repository_id: issue.repository_id,
+          provider_issue_id: issue.provider_issue_id,
+          title: issue.title,
+          body: issue.body,
+          state: issue.state,
+          author: issue.author,
+          labels: JSON.parse(issue.labels),
+          assignees: JSON.parse(issue.assignees),
+          created_at_provider: new Date(issue.created_at_provider * 1000).toISOString(),
+          updated_at_provider: new Date(issue.updated_at_provider * 1000).toISOString(),
+          closed_at_provider: issue.closed_at_provider
+            ? new Date(issue.closed_at_provider * 1000).toISOString()
+            : null,
+          etag: issue.etag,
+        }));
+
+        const { error: upsertError } = await this.supabase
+          .from('issues')
+          .upsert(supabaseIssues, {
+            onConflict: 'repository_id,provider_issue_id',
+            ignoreDuplicates: false,
+          });
+
+        if (upsertError) {
+          logger.error('Failed to upsert searched issues to Supabase', { error: upsertError });
+          result.errors += cachedIssues.length;
+          throw new Error(`Failed to save searched issues to database: ${upsertError.message}`);
+        }
+
+        this.cacheService.recordCacheOperation(repositoryId, 'issues', 'write');
+
+        if (linkedPRsMap.size > 0) {
+          await this.createIssuePRRelations(repositoryId, linkedPRsMap);
+        }
+      }
+
+      this.cacheService.cacheIssues(cachedIssues);
+
+      logger.info('Issue search and sync completed', { repositoryId, query, result });
+      return result;
+    } catch (error) {
+      logger.error('Issue search and sync failed', { repositoryId, query, error });
       throw error;
     }
   }
@@ -176,8 +671,33 @@ export class IssueCacheService {
       linkedPRsFound: 0,
     };
 
+    // Create sync job
+    const jobId = await this.createSyncJob(repositoryId, 'pull_requests');
+    result.jobId = jobId || undefined;
+
     try {
-      // Update sync status to running
+      // Check rate limit before making API request
+      if (this.rateLimitService && !options.force) {
+        const rateLimitCheck = await this.rateLimitService.canMakeRequest(
+          repositoryId,
+          provider,
+          10 // Minimum 10 requests remaining
+        );
+
+        if (!rateLimitCheck.allowed) {
+          const error = new Error(rateLimitCheck.reason || 'Rate limit exceeded');
+          logger.warn('Rate limit check failed', { repositoryId, provider, reason: rateLimitCheck.reason });
+
+          if (jobId) {
+            await this.updateSyncJob(jobId, 'failed', rateLimitCheck.reason);
+          }
+
+          throw error;
+        }
+      }
+
+      // Update job and cache metadata to running
+      if (jobId) await this.updateSyncJob(jobId, 'running');
       this.cacheService.updatePullRequestsSyncMetadata(repositoryId, null, 'running');
 
       // Get existing sync metadata for ETag
@@ -199,9 +719,19 @@ export class IssueCacheService {
         responseEtag = response.etag;
         wasCached = response.cached;
 
+        // Update rate limit tracker
+        if (this.rateLimitService && response.rateLimit) {
+          await this.rateLimitService.updateRateLimit(repositoryId, provider, {
+            requests_remaining: response.rateLimit.remaining,
+            requests_limit: response.rateLimit.limit,
+            reset_at: response.rateLimit.reset,
+          });
+        }
+
         if (wasCached && existingEtag === responseEtag) {
           logger.info('PRs not modified (304), using cache', { repositoryId });
           this.cacheService.updatePullRequestsSyncMetadata(repositoryId, responseEtag || null, 'completed');
+          if (jobId) await this.updateSyncJob(jobId, 'completed');
           result.cached = prs.length;
           return result;
         }
@@ -222,9 +752,19 @@ export class IssueCacheService {
         responseEtag = response.etag;
         wasCached = response.cached;
 
+        // Update rate limit tracker
+        if (this.rateLimitService && response.rateLimit) {
+          await this.rateLimitService.updateRateLimit(repositoryId, provider, {
+            requests_remaining: response.rateLimit.remaining,
+            requests_limit: response.rateLimit.limit,
+            reset_at: response.rateLimit.reset,
+          });
+        }
+
         if (wasCached && existingEtag === responseEtag) {
           logger.info('PRs not modified (304), using cache', { repositoryId });
           this.cacheService.updatePullRequestsSyncMetadata(repositoryId, responseEtag || null, 'completed');
+          if (jobId) await this.updateSyncJob(jobId, 'completed');
           result.cached = prs.length;
           return result;
         }
@@ -236,6 +776,14 @@ export class IssueCacheService {
       for (const pr of prs) {
         try {
           const cachedPR = this.transformPRToCache(pr, repositoryId, provider);
+
+          // Skip PRs with invalid provider_pr_id
+          if (!cachedPR.provider_pr_id || cachedPR.provider_pr_id === 0) {
+            logger.warn('Skipping PR with invalid provider_pr_id', { pr });
+            result.errors++;
+            continue;
+          }
+
           cachedPRs.push(cachedPR);
           result.synced++;
         } catch (error) {
@@ -244,10 +792,48 @@ export class IssueCacheService {
         }
       }
 
-      // Batch cache PRs
+      // Batch save PRs to Supabase
+      if (cachedPRs.length > 0 && this.supabase) {
+        // Transform PRs for Supabase (convert timestamps to ISO strings, parse JSON fields)
+        const supabasePRs = cachedPRs.map(pr => ({
+          id: pr.id,
+          repository_id: pr.repository_id,
+          provider_pr_id: pr.provider_pr_id,
+          title: pr.title,
+          body: pr.body,
+          state: pr.state,
+          author: pr.author,
+          source_branch: pr.source_branch,
+          target_branch: pr.target_branch,
+          labels: JSON.parse(pr.labels),
+          assignees: JSON.parse(pr.assignees),
+          created_at_provider: new Date(pr.created_at_provider * 1000).toISOString(),
+          updated_at_provider: new Date(pr.updated_at_provider * 1000).toISOString(),
+          merged_at_provider: pr.merged_at_provider
+            ? new Date(pr.merged_at_provider * 1000).toISOString()
+            : null,
+          etag: pr.etag,
+        }));
+
+        const { error: upsertError } = await this.supabase
+          .from('pull_requests')
+          .upsert(supabasePRs, {
+            onConflict: 'repository_id,provider_pr_id',
+            ignoreDuplicates: false,
+          });
+
+        if (upsertError) {
+          logger.error('Failed to upsert PRs to Supabase', { error: upsertError });
+          result.errors += cachedPRs.length;
+          throw new Error(`Failed to save pull requests to database: ${upsertError.message}`);
+        }
+
+        this.cacheService.recordCacheOperation(repositoryId, 'pull_requests', 'write');
+      }
+
+      // Cache pull requests in SQLite
       if (cachedPRs.length > 0) {
         this.cacheService.cachePullRequests(cachedPRs);
-        this.cacheService.recordCacheOperation(repositoryId, 'pull_requests', 'write');
       }
 
       // Update sync metadata with new ETag
@@ -257,11 +843,24 @@ export class IssueCacheService {
         'completed'
       );
 
+      // Mark job as completed
+      if (jobId) await this.updateSyncJob(jobId, 'completed');
+
       logger.info('PR sync completed', { repositoryId, result });
       return result;
     } catch (error) {
       logger.error('PR sync failed', { repositoryId, error });
       this.cacheService.updatePullRequestsSyncMetadata(repositoryId, null, 'failed');
+
+      // Mark job as failed
+      if (jobId) {
+        await this.updateSyncJob(
+          jobId,
+          'failed',
+          error instanceof Error ? error.message : 'Unknown error'
+        );
+      }
+
       throw error;
     }
   }
@@ -379,16 +978,34 @@ export class IssueCacheService {
       };
     } else {
       const gcIssue = issue as GitCodeIssue;
+
+      // GitCode API returns labels as objects or strings
+      const labelsArray = gcIssue.labels.map(label =>
+        typeof label === 'string' ? label : label.name
+      );
+
+      // GitCode API uses 'user' field, not 'author'
+      const authorName = gcIssue.user?.login || gcIssue.author?.username || 'unknown';
+
+      // Assignees can have either 'username' or 'login' field
+      const assigneesArray = gcIssue.assignees.map(a => a.username || a.login || 'unknown');
+
+      // GitCode uses 'number' (string) for issues, need to parse to integer
+      const issueNumber = parseInt(gcIssue.number, 10);
+
+      // GitCode API might use 'body' instead of 'description'
+      const bodyText = gcIssue.body !== undefined ? gcIssue.body : gcIssue.description;
+
       return {
         id: uuidv4(),
         repository_id: repositoryId,
-        provider_issue_id: gcIssue.iid,
+        provider_issue_id: issueNumber,
         title: gcIssue.title,
-        body: gcIssue.description,
-        state: gcIssue.state === 'opened' ? 'open' : 'closed',
-        author: gcIssue.author.username,
-        labels: JSON.stringify(gcIssue.labels),
-        assignees: JSON.stringify(gcIssue.assignees.map((a) => a.username)),
+        body: bodyText,
+        state: gcIssue.state === 'opened' || gcIssue.state === 'open' ? 'open' : 'closed',
+        author: authorName,
+        labels: JSON.stringify(labelsArray),
+        assignees: JSON.stringify(assigneesArray),
         created_at_provider: Math.floor(new Date(gcIssue.created_at).getTime() / 1000),
         updated_at_provider: Math.floor(new Date(gcIssue.updated_at).getTime() / 1000),
         closed_at_provider: gcIssue.closed_at
@@ -430,6 +1047,18 @@ export class IssueCacheService {
       };
     } else {
       const gcPR = pr as GitCodeMergeRequest;
+
+      // GitCode API returns labels as objects or strings
+      const labelsArray = gcPR.labels.map(label =>
+        typeof label === 'string' ? label : label.name
+      );
+
+      // GitCode API uses 'user' field, not 'author'
+      const authorName = gcPR.user?.login || gcPR.author?.username || 'unknown';
+
+      // Assignees can have either 'username' or 'login' field
+      const assigneesArray = gcPR.assignees.map(a => a.username || a.login || 'unknown');
+
       return {
         id: uuidv4(),
         repository_id: repositoryId,
@@ -437,11 +1066,11 @@ export class IssueCacheService {
         title: gcPR.title,
         body: gcPR.description,
         state: gcPR.state === 'merged' ? 'merged' : gcPR.state === 'opened' ? 'open' : 'closed',
-        author: gcPR.author.username,
+        author: authorName,
         source_branch: gcPR.source_branch,
         target_branch: gcPR.target_branch,
-        labels: JSON.stringify(gcPR.labels),
-        assignees: JSON.stringify(gcPR.assignees.map((a) => a.username)),
+        labels: JSON.stringify(labelsArray),
+        assignees: JSON.stringify(assigneesArray),
         created_at_provider: Math.floor(new Date(gcPR.created_at).getTime() / 1000),
         updated_at_provider: Math.floor(new Date(gcPR.updated_at).getTime() / 1000),
         merged_at_provider: gcPR.merged_at

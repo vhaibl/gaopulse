@@ -46,18 +46,8 @@ export default function LoginPage() {
     setError('');
 
     try {
-      const response = await fetch('/api/auth/demo-login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || 'Demo login failed');
-      }
+      const { api } = await import('@/lib/api');
+      const data = await api.auth.demoLogin();
 
       if (data.session?.access_token) {
         const { supabase } = await import('@/lib/supabase');

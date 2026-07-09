@@ -1,31 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import dotenv from 'dotenv';
-import path from 'path';
-
-// Load .env from project root
-dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
-
-const supabaseUrl = process.env.SUPABASE_URL!;
-const supabaseAnonKey = process.env.SUPABASE_ANON_KEY!;
-
-/**
- * Create a Supabase client authenticated as the bearer token user.
- * The Authorization header is set on every request so DB queries respect RLS.
- */
-function createUserClient(token: string): SupabaseClient {
-  return createClient(supabaseUrl, supabaseAnonKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-    },
-    global: {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    },
-  });
-}
+import { SupabaseClient } from '@supabase/supabase-js';
+import { getUserClient } from '../config/db';
 
 // Extend Express Request type to include user
 declare global {
@@ -60,7 +35,7 @@ export const authenticateToken = async (
     }
 
     // Create a per-request Supabase client authenticated as the user
-    const userSupabase = createUserClient(token);
+    const userSupabase = getUserClient(token);
 
     // Verify token with Supabase
     const { data: userData, error: userError } = await userSupabase.auth.getUser(token);

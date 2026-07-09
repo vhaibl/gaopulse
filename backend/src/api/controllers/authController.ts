@@ -1,6 +1,9 @@
 import { Request, Response } from 'express';
-import { supabase } from '../../config/supabase';
+import { getAnonClient } from '../../config/db';
 import { logger } from '../../utils/logger';
+
+// Use anon client for auth operations
+const supabase = getAnonClient();
 
 export class AuthController {
   /**

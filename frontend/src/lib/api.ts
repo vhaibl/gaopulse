@@ -49,6 +49,33 @@ async function fetchApi(
 }
 
 export const api = {
+  auth: {
+    demoLogin: async () => {
+      // Don't use fetchApi for demo login - we don't have a token yet
+      const response = await fetch(`${API_BASE_URL}/api/auth/demo-login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({
+          error: 'Unknown error',
+          message: response.statusText,
+        }));
+
+        throw new ApiError(
+          errorData.message || errorData.error || 'Demo login failed',
+          response.status,
+          errorData.details !== undefined ? errorData.details : errorData
+        );
+      }
+
+      return response.json();
+    },
+  },
+
   repositories: {
     create: async (data: any) => {
       return fetchApi('/api/repositories', {

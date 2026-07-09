@@ -227,6 +227,109 @@ describe('GitHubAdapter', () => {
     });
   });
 
+  describe('searchIssues', () => {
+    it('should search issues within a repository', async () => {
+      const mockInstance = mockedAxios.create.mock.results[0].value;
+      mockInstance.get.mockResolvedValue({
+        data: { items: [mockIssue] },
+        headers: mockRateLimitHeaders,
+        status: 200,
+        statusText: 'OK',
+        config: {},
+      });
+
+      const result = await adapter.searchIssues(mockOwner, mockRepo, 'bug');
+
+      expect(mockInstance.get).toHaveBeenCalledWith(
+        '/search/issues',
+        {
+          params: {
+            q: `repo:${mockOwner}/${mockRepo} bug`,
+          },
+        }
+      );
+
+      expect(result.data).toEqual([mockIssue]);
+      expect(result.rateLimit.remaining).toBe(4999);
+      expect(result.etag).toBe('W/"abc123def456"');
+      expect(result.cached).toBe(false);
+    });
+
+    it('should search issues with options', async () => {
+      const mockInstance = mockedAxios.create.mock.results[0].value;
+      mockInstance.get.mockResolvedValue({
+        data: { items: [mockIssue] },
+        headers: mockRateLimitHeaders,
+        status: 200,
+        statusText: 'OK',
+        config: {},
+      });
+
+      await adapter.searchIssues(mockOwner, mockRepo, 'authentication', {
+        state: 'open',
+        sort: 'updated',
+        order: 'desc',
+        page: 2,
+        per_page: 50,
+      });
+
+      expect(mockInstance.get).toHaveBeenCalledWith(
+        '/search/issues',
+        {
+          params: {
+            q: `repo:${mockOwner}/${mockRepo} authentication`,
+            state: 'open',
+            sort: 'updated',
+            order: 'desc',
+            page: 2,
+            per_page: 50,
+          },
+        }
+      );
+    });
+
+    it('should limit search per_page to maximum of 100', async () => {
+      const mockInstance = mockedAxios.create.mock.results[0].value;
+      mockInstance.get.mockResolvedValue({
+        data: { items: [mockIssue] },
+        headers: mockRateLimitHeaders,
+        status: 200,
+        statusText: 'OK',
+        config: {},
+      });
+
+      await adapter.searchIssues(mockOwner, mockRepo, 'query', { per_page: 200 });
+
+      expect(mockInstance.get).toHaveBeenCalledWith(
+        '/search/issues',
+        {
+          params: {
+            q: `repo:${mockOwner}/${mockRepo} query`,
+            per_page: 100,
+          },
+        }
+      );
+    });
+
+    it('should handle API errors', async () => {
+      const mockInstance = mockedAxios.create.mock.results[0].value;
+      const mockError = {
+        message: 'Validation Failed',
+        response: {
+          status: 422,
+          statusText: 'Unprocessable Entity',
+          data: { message: 'Validation Failed' },
+        },
+      };
+
+      mockInstance.get.mockRejectedValue(mockError);
+
+      await expect(
+        adapter.searchIssues(mockOwner, mockRepo, 'query')
+      ).rejects.toEqual(mockError);
+    });
+  });
+
   describe('listPullRequests', () => {
     it('should fetch pull requests', async () => {
       const mockInstance = mockedAxios.create.mock.results[0].value;

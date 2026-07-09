@@ -1,26 +1,9 @@
-import { createClient } from '@supabase/supabase-js';
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
-import dotenv from 'dotenv';
-import path from 'path';
+import { getServiceClient } from '../config/db';
 
-// Load .env from project root
-dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
-
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_KEY;
-
-if (!supabaseUrl || !supabaseServiceKey) {
-  throw new Error('Missing Supabase credentials. Ensure SUPABASE_URL and SUPABASE_SERVICE_KEY are set.');
-}
-
-// Use service key to bypass RLS for seeding
-const supabase = createClient(supabaseUrl, supabaseServiceKey, {
-  auth: {
-    autoRefreshToken: false,
-    persistSession: false
-  }
-});
+// Use service client to bypass RLS for seeding
+const supabase = getServiceClient();
 
 // Encryption helper for repository tokens
 function encryptToken(token: string): string {

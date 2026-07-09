@@ -210,7 +210,7 @@ interface GitCodeMergeRequest {
 | State values | `open`/`closed` | `opened`/`closed` |
 | PR terminology | Pull Request | Merge Request |
 | Rate limits | 5,000/hour | 400/min, 4,000/hour |
-| Base URL | `api.github.com` | `gitcode.com/api/v5` |
+| Base URL | `api.github.com` | `api.gitcode.com/api/v5` |
 
 ## Error Handling
 

@@ -250,6 +250,49 @@ supabase db reset        # Reset database and reapply migrations
 - Encryption key stored in `ENCRYPTION_KEY` environment variable (32 hex chars)
 - Use `encryptToken()` / `decryptToken()` helpers from `utils/encryption.ts`
 
+### Database Client Architecture
+
+**Centralized DB Client Factory:** All database connections use `backend/src/config/db.ts`
+
+**Three Client Types:**
+
+1. **Service Client (Admin)** - `getServiceClient()`
+   - Uses: `SUPABASE_SERVICE_KEY`
+   - Purpose: Scripts, migrations, admin operations
+   - Bypasses RLS policies
+   - **When to use:** Database seeding, bulk operations, admin tasks
+   - **Never expose to user requests!**
+
+2. **Anon Client (General)** - `getAnonClient()`
+   - Uses: `SUPABASE_ANON_KEY`
+   - Purpose: Public operations, legacy services
+   - Respects RLS but has no user context
+   - **When to use:** Background jobs without user context, public data fetching
+
+3. **User Client (Per-Request)** - `getUserClient(token)`
+   - Uses: `SUPABASE_ANON_KEY` + user JWT in Authorization header
+   - Purpose: Request-scoped operations with user authentication
+   - Respects RLS with user context
+   - **When to use:** Express middleware (attach to `req.supabase`), user-scoped queries
+   - **Pattern:**
+     ```typescript
+     // In middleware (auth.ts):
+     req.supabase = getUserClient(userToken);
+     
+     // In controller:
+     const { data } = await req.supabase.from('projects').select('*');
+     ```
+
+**Migration Pattern:**
+```typescript
+// Old (removed):
+import { supabase } from '../config/supabase';  // File no longer exists
+
+// New (use appropriate client):
+import { getAnonClient } from '../config/db';
+const supabase = getAnonClient();
+```
+
 ### Environment Variables
 
 **Backend (.env):**
@@ -311,6 +354,22 @@ When implementing repository features:
 - Reinitialize: `cd backend && ./init-cache.sh`
 - Schema: See `backend/schema.sql`
 - ETag storage: `cached_issues` / `cached_prs` tables with `etag` column
+
+## Documentation Retrieval
+
+**When working with external libraries and frameworks, use Context7 to retrieve up-to-date documentation before implementing or modifying code.**
+
+Use the Context7 MCP tools to query official documentation:
+1. Resolve library ID: `mcp__context7__resolve-library-id` with library name
+2. Query documentation: `mcp__context7__query-docs` with the resolved library ID and specific question
+
+Example workflow:
+- Before implementing React patterns → query React docs
+- Before using Next.js features → query Next.js docs
+- Before working with Supabase → query Supabase docs
+- Before using Express middleware → query Express docs
+
+This ensures you're using current best practices and avoiding deprecated patterns.
 
 ## Key Patterns
 

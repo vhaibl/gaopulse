@@ -68,6 +68,33 @@ export class RepositoryController {
         return;
       }
 
+      // Validate token before creating repository
+      let validationResult;
+
+      try {
+        validationResult = await TokenValidationService.validateToken({
+          token: data.token,
+          platform: data.provider as 'github' | 'gitcode',
+          owner: data.owner_name,
+          repo: data.repo_name
+        });
+      } catch (validationError: any) {
+        logger.error('Token validation failed:', validationError);
+        res.status(400).json({
+          error: 'Validation failed',
+          message: validationError.message || 'Failed to validate token',
+        });
+        return;
+      }
+
+      if (!validationResult.valid) {
+        res.status(400).json({
+          error: 'Invalid token',
+          message: 'The provided token is invalid or does not have access to this repository',
+        });
+        return;
+      }
+
       // Encrypt the token
       let encryptedToken: string;
       try {
@@ -93,7 +120,7 @@ export class RepositoryController {
           owner_name: data.owner_name,
           repo_name: data.repo_name,
           description: data.description || null,
-          is_validated: false,
+          is_validated: true,  // Now validated before creation
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         })
