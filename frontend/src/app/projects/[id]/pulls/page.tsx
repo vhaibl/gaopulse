@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import Link from 'next/link';
 import { useRepositories } from '@/lib/hooks/useRepositories';
 import { usePullRequests } from '@/lib/hooks/usePullRequests';
 import { useSyncRepository } from '@/lib/hooks/useSyncRepository';
@@ -80,10 +79,12 @@ export default function PullRequestsPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
-          Pull Requests
-        </h1>
+      <div className="flex items-center justify-between mb-8">
+        <div>
+          <h1 className="text-3xl font-bold" style={{ color: 'var(--text-primary)' }}>
+            Pull Requests
+          </h1>
+        </div>
         <button
           onClick={syncAllRepositories}
           disabled={isSyncing || repositories.length === 0}
@@ -97,11 +98,12 @@ export default function PullRequestsPage() {
           {isSyncing ? 'Syncing...' : 'Sync All'}
         </button>
       </div>
-        {error && (
-          <div className="mb-4 p-3 rounded-md" style={{ background: 'var(--error-bg)', color: 'var(--error)' }}>
-            {error.message || 'An error occurred'}
-          </div>
-        )}
+
+      {error && (
+        <div className="mb-4 p-3 rounded-md" style={{ background: 'var(--error-bg)', color: 'var(--error)' }}>
+          {error.message || 'An error occurred'}
+        </div>
+      )}
 
         {/* Background sync indicator */}
         {isFetching && !isSyncing && (

@@ -44,7 +44,7 @@ export default function RepositoriesPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div>
       <div className="flex justify-between items-center mb-8">
         <div>
           <h1
@@ -65,56 +65,56 @@ export default function RepositoriesPage() {
         )}
       </div>
 
-        {error && (
-          <div
-            className="p-4 rounded mb-6"
-            style={{
-              background: 'var(--diff-remove-bg)',
-              border: '1px solid var(--diff-remove)',
-            }}
-          >
-            <p style={{ color: 'var(--diff-remove)', fontSize: '0.875rem' }}>
-              {error}
-            </p>
-          </div>
-        )}
+      {error && (
+        <div
+          className="p-4 rounded mb-6"
+          style={{
+            background: 'var(--diff-remove-bg)',
+            border: '1px solid var(--diff-remove)',
+          }}
+        >
+          <p style={{ color: 'var(--diff-remove)', fontSize: '0.875rem' }}>
+            {error}
+          </p>
+        </div>
+      )}
 
-        {showForm && (
-          <div
-            className="p-6 mb-6"
-            style={{
-              background: 'var(--surface)',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--border)',
-              boxShadow: 'var(--shadow)',
-            }}
+      {showForm && (
+        <div
+          className="p-6 mb-6"
+          style={{
+            background: 'var(--surface)',
+            borderRadius: 'var(--radius-md)',
+            border: '1px solid var(--border)',
+            boxShadow: 'var(--shadow)',
+          }}
+        >
+          <h2
+            className="text-xl font-bold mb-4"
+            style={{ color: 'var(--text-primary)' }}
           >
-            <h2
-              className="text-xl font-bold mb-4"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              Add new repository
-            </h2>
-            <RepositoryForm
-              projectId={projectId}
-              onSuccess={handleSuccess}
-              onCancel={() => setShowForm(false)}
-            />
-          </div>
-        )}
-
-        {isLoading ? (
-          <div className="text-center py-12">
-            <p style={{ color: 'var(--text-secondary)' }}>
-              Loading repositories...
-            </p>
-          </div>
-        ) : (
-          <RepositoryList
-            repositories={repositories}
-            onDelete={handleDelete}
+            Add new repository
+          </h2>
+          <RepositoryForm
+            projectId={projectId}
+            onSuccess={handleSuccess}
+            onCancel={() => setShowForm(false)}
           />
-        )}
-      </div>
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="text-center py-12">
+          <p style={{ color: 'var(--text-secondary)' }}>
+            Loading repositories...
+          </p>
+        </div>
+      ) : (
+        <RepositoryList
+          repositories={repositories}
+          onDelete={handleDelete}
+        />
+      )}
+    </div>
   );
 }
