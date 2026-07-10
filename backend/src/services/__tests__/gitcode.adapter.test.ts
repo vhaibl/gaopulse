@@ -28,7 +28,7 @@ describe('GitCodeAdapter', () => {
       adapter = new GitCodeAdapter(mockToken);
 
       expect(mockedAxios.create).toHaveBeenCalledWith({
-        baseURL: 'https://gitcode.com/api/v5',
+        baseURL: 'https://api.gitcode.com/api/v5',
         headers: {
           'User-Agent': 'GaoPulse-App',
           'Accept': 'application/json',
@@ -39,10 +39,10 @@ describe('GitCodeAdapter', () => {
     });
 
     it('should create adapter with Bearer auth when specified', () => {
-      adapter = new GitCodeAdapter(mockToken, 'https://gitcode.com/api/v5', 'Bearer');
+      adapter = new GitCodeAdapter(mockToken, 'https://api.gitcode.com/api/v5', 'Bearer');
 
       expect(mockedAxios.create).toHaveBeenCalledWith({
-        baseURL: 'https://gitcode.com/api/v5',
+        baseURL: 'https://api.gitcode.com/api/v5',
         headers: {
           'User-Agent': 'GaoPulse-App',
           'Accept': 'application/json',
@@ -143,6 +143,84 @@ describe('GitCodeAdapter', () => {
       mockAxiosInstance.get.mockRejectedValue(error);
 
       await expect(adapter.listIssues('owner', 'repo')).rejects.toThrow('API Error');
+      expect(logger.error).toHaveBeenCalled();
+    });
+  });
+
+  describe('searchIssues', () => {
+    beforeEach(() => {
+      adapter = new GitCodeAdapter(mockToken);
+    });
+
+    it('should search issues with query parameter', async () => {
+      const mockIssues = [
+        {
+          id: 1,
+          iid: 101,
+          title: 'Bug in search',
+          state: 'opened',
+          description: 'Search is broken',
+          author: { username: 'testuser', id: 1, avatar_url: 'https://example.com/avatar.jpg' },
+          labels: ['bug'],
+          assignees: [],
+          created_at: '2024-01-01T00:00:00Z',
+          updated_at: '2024-01-02T00:00:00Z',
+          closed_at: null,
+          web_url: 'https://gitcode.com/owner/repo/issues/101',
+        },
+      ];
+
+      mockAxiosInstance.get.mockResolvedValue({
+        data: mockIssues,
+        headers: { etag: 'W/"abc123"' },
+        config: { url: '/search/issues' },
+      });
+
+      const result = await adapter.searchIssues('owner', 'repo', 'search');
+
+      expect(mockAxiosInstance.get).toHaveBeenCalledWith(
+        '/search/issues',
+        {
+          params: { q: 'search', repo: 'owner/repo' },
+        }
+      );
+      expect(result.data).toEqual(mockIssues);
+      expect(result.etag).toBe('W/"abc123"');
+      expect(result.cached).toBe(false);
+    });
+
+    it('should search issues with options', async () => {
+      mockAxiosInstance.get.mockResolvedValue({
+        data: [],
+        headers: {},
+        config: { url: '/search/issues' },
+      });
+
+      await adapter.searchIssues('owner', 'repo', 'keyword', {
+        state: 'opened',
+        page: 2,
+        per_page: 50,
+      });
+
+      expect(mockAxiosInstance.get).toHaveBeenCalledWith(
+        '/search/issues',
+        {
+          params: {
+            q: 'keyword',
+            repo: 'owner/repo',
+            state: 'opened',
+            page: 2,
+            limit: 50,
+          },
+        }
+      );
+    });
+
+    it('should handle errors when searching issues', async () => {
+      const error = new Error('API Error');
+      mockAxiosInstance.get.mockRejectedValue(error);
+
+      await expect(adapter.searchIssues('owner', 'repo', 'query')).rejects.toThrow('API Error');
       expect(logger.error).toHaveBeenCalled();
     });
   });

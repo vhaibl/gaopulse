@@ -1,0 +1,89 @@
+.metrics-page-container {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.metrics-header {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 24px;
+}
+
+.metrics-header-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.metrics-header h1 {
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 8px 0;
+}
+
+.metrics-subtitle {
+  font-size: 15px;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.period-selector {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.period-selector-label {
+  font-size: 14px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.period-button {
+  padding: 8px 16px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.period-button:hover {
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+
+.period-button-active {
+  background: var(--signal);
+  color: white;
+  border-color: var(--signal);
+}
+
+.period-button-active:hover {
+  background: var(--signal-strong);
+}
+
+@media (max-width: 768px) {
+  .metrics-header h1 {
+    font-size: 24px;
+  }
+
+  .metrics-header-content {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .period-selector {
+    width: 100%;
+  }
+
+  .period-button {
+    flex: 1;
+  }
+}

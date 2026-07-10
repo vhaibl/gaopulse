@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { supabase } from '../config/supabase';
+import { SupabaseClient } from '@supabase/supabase-js';
+import { getUserClient } from '../config/db';
 
 // Extend Express Request type to include user
 declare global {
@@ -10,6 +11,7 @@ declare global {
         email: string;
         role?: string;
       };
+      supabase?: SupabaseClient;
     }
   }
 }
@@ -32,10 +34,13 @@ export const authenticateToken = async (
       return;
     }
 
-    // Verify token with Supabase
-    const { data, error } = await supabase.auth.getUser(token);
+    // Create a per-request Supabase client authenticated as the user
+    const userSupabase = getUserClient(token);
 
-    if (error || !data.user) {
+    // Verify token with Supabase
+    const { data: userData, error: userError } = await userSupabase.auth.getUser(token);
+
+    if (userError || !userData.user) {
       res.status(401).json({
         error: 'Authentication failed',
         message: 'Invalid or expired token',
@@ -43,12 +48,13 @@ export const authenticateToken = async (
       return;
     }
 
-    // Attach user to request
+    // Attach user and authenticated client to request
     req.user = {
-      id: data.user.id,
-      email: data.user.email!,
-      role: data.user.role,
+      id: userData.user.id,
+      email: userData.user.email!,
+      role: userData.user.role,
     };
+    req.supabase = userSupabase;
 
     next();
   } catch (error) {

@@ -1,7 +1,10 @@
 import { Response } from 'express';
-import { supabase } from '../config/supabase';
+import { getAnonClient } from '../config/db';
 import jwt from 'jsonwebtoken';
 import { logger } from '../utils/logger';
+
+// Use anon client for auth operations (Supabase Auth API doesn't require user context)
+const supabase = getAnonClient();
 
 // Types
 export interface AuthTokens {

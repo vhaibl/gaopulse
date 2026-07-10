@@ -1,0 +1,200 @@
+.task-tree-view {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.task-tree-node {
+  border-left: 1px solid var(--border);
+}
+
+.task-tree-node:first-child {
+  border-left: none;
+}
+
+.task-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  transition: background 0.15s ease;
+}
+
+.task-tree-row:hover {
+  background: var(--surface-2);
+}
+
+.task-tree-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.task-tree-toggle:hover {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+
+.task-tree-toggle-placeholder {
+  width: 24px;
+  flex-shrink: 0;
+}
+
+.task-tree-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.task-tree-title {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-tree-title:hover {
+  color: var(--signal);
+}
+
+.task-tree-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.task-tree-kind-badge,
+.task-tree-status-badge,
+.task-tree-agent-badge,
+.task-tree-deps-badge {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  white-space: nowrap;
+}
+
+.task-tree-status-badge {
+  background: var(--signal-tint);
+  color: var(--signal-strong);
+}
+
+.task-tree-status-badge--pending {
+  background: var(--bg);
+  color: var(--text-muted);
+}
+
+.task-tree-status-badge--ready {
+  background: var(--signal-tint);
+  color: var(--signal-strong);
+}
+
+.task-tree-status-badge--in_progress {
+  background: var(--accent-amber-bg);
+  color: var(--accent-amber);
+}
+
+.task-tree-status-badge--blocked {
+  background: var(--diff-remove-bg);
+  color: var(--diff-remove);
+}
+
+.task-tree-status-badge--completed,
+.task-tree-status-badge--approved {
+  background: var(--diff-add-bg);
+  color: var(--diff-add);
+}
+
+.task-tree-status-badge--failed,
+.task-tree-status-badge--cancelled {
+  background: var(--diff-remove-bg);
+  color: var(--diff-remove);
+}
+
+.task-tree-kind-badge {
+  background: var(--surface-2);
+  color: var(--text-secondary);
+}
+
+.task-tree-agent-badge {
+  background: var(--surface-2);
+  color: var(--text-secondary);
+}
+
+.task-tree-agent-badge:hover {
+  color: var(--signal);
+}
+
+.task-tree-deps-badge {
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+.task-tree-progress {
+  width: 80px;
+  flex-shrink: 0;
+}
+
+.task-tree-progress-bar {
+  height: 6px;
+  background: var(--bg);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.task-tree-progress-fill {
+  height: 100%;
+  background: var(--signal);
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+.task-tree-progress-text {
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  text-align: right;
+  margin-top: 2px;
+}
+
+.task-tree-children {
+  margin-left: 12px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+}
+
+.task-tree-empty {
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--text-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.task-tree-empty-icon {
+  font-size: 48px;
+  margin-bottom: 12px;
+  opacity: 0.6;
+}

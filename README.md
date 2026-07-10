@@ -106,6 +106,60 @@ npm run test
 
 # Clean all build artifacts
 npm run clean
+
+# 🔄 Full database reset with complete seeding
+./reset-db.sh
+
+# 🌱 Seed all modules (without reset)
+./seed-all.sh
+```
+
+### Database Seeding
+
+⚠️ **Important:** After `supabase db reset`, always run seeding:
+
+```bash
+# Option 1: Full reset + seeding (recommended)
+./reset-db.sh
+
+# Option 2: Seed all modules only
+./seed-all.sh
+
+# Option 3: Individual modules
+cd backend
+npm run seed                    # Core data (users, projects, repos, issues, PRs)
+npm run seed:documents          # Documents with versions
+npm run seed:orchestration      # Agents, tasks, events, metrics
+```
+
+**What gets created:**
+
+| Module | Items | Details |
+|--------|-------|---------|
+| **Core** | Users, Projects, Repos | 1 user, 2 projects, 3 repositories, 5 issues, 3 PRs |
+| **Documents** | Docs & Versions | 4 documents with 5 versions, 4 comments |
+| **Orchestration** | Agents & Tasks | 5 agents, 9-12 tasks, 50 events, 100 metrics |
+
+**Total:** ~200+ demo records
+
+**Login credentials:**
+```
+Email:    demo@gaopulse.com
+Password: demo123456
+```
+
+**Verify:**
+```bash
+# Check agents
+curl -s http://localhost:3001/api/orchestration/agents | grep -c '"id"'
+# Should return: 5+
+
+# Check metrics
+curl -s http://localhost:3001/api/orchestration/metrics/summary | python3 -m json.tool
+```
+
+📝 Full details: [docs/DATABASE_SEEDING.md](./docs/DATABASE_SEEDING.md)  
+📋 Quick reference: [docs/QUICK_REFERENCE_SEEDING.md](./docs/QUICK_REFERENCE_SEEDING.md)
 ```
 
 ## Development Plan

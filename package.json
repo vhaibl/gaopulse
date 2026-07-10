@@ -19,7 +19,9 @@
     "clean": "npm run clean --workspaces && rm -rf node_modules"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2"
+    "@playwright/test": "^1.61.1",
+    "concurrently": "^8.2.2",
+    "puppeteer": "^25.3.0"
   },
   "engines": {
     "node": ">=18.0.0",

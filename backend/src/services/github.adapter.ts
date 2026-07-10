@@ -90,6 +90,12 @@ export interface GitHubListOptions extends GitHubPaginationOptions {
   labels?: string;
 }
 
+export interface GitHubSearchOptions extends GitHubPaginationOptions {
+  state?: 'open' | 'closed' | 'all';
+  sort?: 'created' | 'updated' | 'comments';
+  order?: 'asc' | 'desc';
+}
+
 interface CachedResponse {
   etag: string;
   data: any;
@@ -184,6 +190,37 @@ export class GitHubAdapter {
       logger.error('Failed to list issues', {
         owner,
         repo,
+        error: this.formatError(error),
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Search issues within a repository using GitHub search API
+   * GitHub endpoint: GET /search/issues?q=repo:owner/repo+query
+   */
+  async searchIssues(
+    owner: string,
+    repo: string,
+    query: string,
+    options: GitHubSearchOptions = {}
+  ): Promise<GitHubApiResponse<GitHubIssue[]>> {
+    const q = `repo:${owner}/${repo} ${query}`.trim();
+    const params = this.buildSearchParams(q, options);
+
+    try {
+      const response = await this.client.get<{ items: GitHubIssue[] }>(
+        '/search/issues',
+        { params }
+      );
+
+      return this.formatSearchResponse(response);
+    } catch (error) {
+      logger.error('Failed to search issues', {
+        owner,
+        repo,
+        query,
         error: this.formatError(error),
       });
       throw error;
@@ -389,6 +426,34 @@ export class GitHubAdapter {
   clearCache(): void {
     this.cache.clear();
     logger.debug('GitHub API cache cleared');
+  }
+
+  /**
+   * Build search parameters from options
+   */
+  private buildSearchParams(q: string, options: GitHubSearchOptions): Record<string, any> {
+    const params: Record<string, any> = { q };
+
+    if (options.page !== undefined) params.page = options.page;
+    if (options.per_page !== undefined) params.per_page = Math.min(options.per_page, 100);
+    if (options.state && options.state !== 'all') params.state = options.state;
+    if (options.sort) params.sort = options.sort;
+    if (options.order) params.order = options.order;
+    if (options.since) params.since = options.since;
+
+    return params;
+  }
+
+  /**
+   * Format search response (wraps { items: T[] } into standard response)
+   */
+  private formatSearchResponse<T>(response: AxiosResponse<{ items: T[] }>): GitHubApiResponse<T[]> {
+    return {
+      data: response.data.items,
+      rateLimit: this.extractRateLimit(response),
+      etag: response.headers['etag'],
+      cached: (response as any).cached || false,
+    };
   }
 
   /**

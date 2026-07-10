@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Background: dark screen -->
+  <rect width="32" height="32" rx="7.68" fill="#0B1613"/>
+
+  <!-- Pulse line with peaks -->
+  <path
+    d="M 4 16 L 8 16 L 10 12 L 12 20 L 14 16 L 18 16 L 20 10 L 22 22 L 24 16 L 28 16"
+    stroke="#22E6B5"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    fill="none"
+  />
+
+  <!-- + tick at first peak -->
+  <line x1="20" y1="8" x2="20" y2="12" stroke="#E8543D" stroke-width="1.5" stroke-linecap="round"/>
+  <line x1="18" y1="10" x2="22" y2="10" stroke="#E8543D" stroke-width="1.5" stroke-linecap="round"/>
+
+  <!-- - tick at second trough -->
+  <line x1="10" y1="20" x2="14" y2="20" stroke="#E8543D" stroke-width="1.5" stroke-linecap="round"/>
+</svg>

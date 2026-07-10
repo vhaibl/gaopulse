@@ -1,6 +1,9 @@
 import { Request, Response } from 'express';
-import { supabase } from '../../config/supabase';
+import { getAnonClient } from '../../config/db';
 import { logger } from '../../utils/logger';
+
+// Use anon client for auth operations
+const supabase = getAnonClient();
 
 export class AuthController {
   /**
@@ -193,6 +196,132 @@ export class AuthController {
       res.status(500).json({
         error: 'Internal server error',
         message: 'An unexpected error occurred',
+      });
+    }
+  }
+
+  /**
+   * Demo user login - creates demo user if doesn't exist, then logs in
+   * POST /api/auth/demo-login
+   *
+   * Note: Uses mock credentials when Supabase is not available (placeholder config)
+   */
+  async demoLogin(req: Request, res: Response): Promise<void> {
+    try {
+      const DEMO_EMAIL = 'demo@gaopulse.com';
+      const DEMO_USER_ID = 'demo-user-uuid-12345';
+
+      // Check if Supabase is properly configured
+      const isSupabaseConfigured = process.env.SUPABASE_URL &&
+        !process.env.SUPABASE_URL.includes('placeholder');
+
+      if (!isSupabaseConfigured) {
+        // Fallback: Generate mock session for demo purposes
+        logger.info('Using mock demo login (Supabase not configured)');
+
+        const mockSession = {
+          access_token: Buffer.from(JSON.stringify({
+            sub: DEMO_USER_ID,
+            email: DEMO_EMAIL,
+            role: 'authenticated',
+            is_demo_user: true,
+          })).toString('base64'),
+          refresh_token: 'mock-refresh-token',
+          expires_at: Math.floor(Date.now() / 1000) + 3600, // 1 hour from now
+        };
+
+        res.status(200).json({
+          message: 'Demo login successful',
+          user: {
+            id: DEMO_USER_ID,
+            email: DEMO_EMAIL,
+            name: 'Demo User',
+            is_demo_user: true,
+          },
+          session: mockSession,
+        });
+        return;
+      }
+
+      // If Supabase is configured, use real authentication
+      const DEMO_PASSWORD = 'demo123456';
+
+      let loginResult = await supabase.auth.signInWithPassword({
+        email: DEMO_EMAIL,
+        password: DEMO_PASSWORD,
+      });
+
+      if (loginResult.error && loginResult.error.message.includes('Invalid login credentials')) {
+        logger.info('Demo user does not exist. Creating demo user...');
+
+        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+          email: DEMO_EMAIL,
+          password: DEMO_PASSWORD,
+          options: {
+            data: {
+              username: 'demouser',
+              is_demo_user: true,
+            },
+          },
+        });
+
+        if (signUpError || !signUpData.user || !signUpData.session) {
+          logger.error('Failed to create demo user:', signUpError);
+          res.status(500).json({
+            error: 'Demo user creation failed',
+            message: signUpError?.message || 'Could not create demo user',
+          });
+          return;
+        }
+
+        logger.info(`Demo user created successfully: ${DEMO_EMAIL}`);
+        loginResult = {
+          data: {
+            user: signUpData.user,
+            session: signUpData.session,
+          },
+          error: null,
+        };
+      }
+
+      if (loginResult.error) {
+        logger.error('Demo login failed:', loginResult.error);
+        res.status(401).json({
+          error: 'Demo login failed',
+          message: loginResult.error.message,
+        });
+        return;
+      }
+
+      if (!loginResult.data.user || !loginResult.data.session) {
+        res.status(401).json({
+          error: 'Demo login failed',
+          message: 'Could not establish session',
+        });
+        return;
+      }
+
+      logger.info('Demo user logged in successfully');
+
+      res.status(200).json({
+        message: 'Demo login successful',
+        user: {
+          id: loginResult.data.user.id,
+          email: loginResult.data.user.email,
+          name: loginResult.data.user.user_metadata?.name,
+          is_demo_user: loginResult.data.user.user_metadata?.is_demo_user,
+        },
+        session: {
+          access_token: loginResult.data.session.access_token,
+          refresh_token: loginResult.data.session.refresh_token,
+          expires_at: loginResult.data.session.expires_at,
+        },
+      });
+    } catch (error) {
+      logger.error('Demo login error:', error);
+      res.status(500).json({
+        error: 'Internal server error',
+        message: 'An unexpected error occurred during demo login',
       });
     }
   }

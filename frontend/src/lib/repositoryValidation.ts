@@ -46,7 +46,7 @@ export function validateDisplayName(name: string): ValidationResult {
 }
 
 export function extractRepoInfo(url: string): {
-  provider: 'github' | 'gitcode' | null;
+  provider: 'github' | 'gitcode';
   owner: string;
   repo: string;
 } | null {

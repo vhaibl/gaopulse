@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { repositoryController } from '../controllers/repositoryController';
+import { validationController } from '../controllers/validationController';
 import { validate } from '../../middleware/validation';
 import { createRepositorySchema } from '../../middleware/repositoryValidation';
 import { authenticateToken } from '../../middleware/auth';
@@ -38,6 +39,28 @@ router.delete(
   '/:id',
   authenticateToken,
   repositoryController.delete.bind(repositoryController)
+);
+
+/**
+ * @route   POST /api/projects/:projectId/validate-token
+ * @desc    Validate a repository token
+ * @access  Protected
+ */
+router.post(
+  '/projects/:projectId/validate-token',
+  authenticateToken,
+  validationController.validateToken.bind(validationController)
+);
+
+/**
+ * @route   PATCH /api/repositories/:id/validate
+ * @desc    Validate a repository token and mark as validated
+ * @access  Protected
+ */
+router.patch(
+  '/:id/validate',
+  authenticateToken,
+  repositoryController.validate.bind(repositoryController)
 );
 
 export default router;

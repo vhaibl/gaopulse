@@ -13,6 +13,16 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+export const createProjectSchema = z.object({
+  name: z.string().min(1, 'Project name is required').max(255, 'Project name is too long'),
+  description: z.string().max(1000, 'Description is too long').optional(),
+});
+
+export const updateProjectSchema = z.object({
+  name: z.string().min(1, 'Project name is required').max(255, 'Project name is too long'),
+  description: z.string().max(1000, 'Description is too long').optional(),
+});
+
 // Generic validation middleware factory
 export const validate = (schema: z.ZodSchema) => {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -21,7 +31,7 @@ export const validate = (schema: z.ZodSchema) => {
       next();
     } catch (error) {
       if (error instanceof ZodError) {
-        const errors = error.errors.map((err) => ({
+        const errors = error.issues.map((err) => ({
           field: err.path.join('.'),
           message: err.message,
         }));

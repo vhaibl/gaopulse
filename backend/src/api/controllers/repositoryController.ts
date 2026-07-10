@@ -1,8 +1,9 @@
 import { Request, Response } from 'express';
-import { supabase } from '../../config/supabase';
 import { logger } from '../../utils/logger';
-import { encryptToken } from '../../utils/encryption';
+import { encryptToken, decryptToken } from '../../utils/encryption';
 import { CreateRepositoryInput } from '../../middleware/repositoryValidation';
+import { canAccessProject, canEditProject } from '../../utils/projectAccess';
+import TokenValidationService from '../../services/tokenValidation.service';
 
 export class RepositoryController {
   /**
@@ -12,8 +13,9 @@ export class RepositoryController {
   async create(req: Request, res: Response): Promise<void> {
     try {
       const userId = req.user?.id;
+      const supabase = req.supabase;
 
-      if (!userId) {
+      if (!userId || !supabase) {
         res.status(401).json({
           error: 'Unauthorized',
           message: 'User authentication required',
@@ -23,10 +25,10 @@ export class RepositoryController {
 
       const data: CreateRepositoryInput = req.body;
 
-      // Verify that the project exists and belongs to the user
+      // Verify that the project exists
       const { data: project, error: projectError } = await supabase
         .from('projects')
-        .select('id, owner_id')
+        .select('id')
         .eq('id', data.project_id)
         .single();
 
@@ -39,7 +41,9 @@ export class RepositoryController {
         return;
       }
 
-      if (project.owner_id !== userId) {
+      // Verify that the user can edit the project
+      const canEdit = await canEditProject(supabase, userId, data.project_id);
+      if (!canEdit) {
         logger.warn(`User ${userId} attempted to add repository to project ${data.project_id} they don't own`);
         res.status(403).json({
           error: 'Forbidden',
@@ -60,6 +64,33 @@ export class RepositoryController {
         res.status(409).json({
           error: 'Conflict',
           message: 'A repository with this URL already exists in the project',
+        });
+        return;
+      }
+
+      // Validate token before creating repository
+      let validationResult;
+
+      try {
+        validationResult = await TokenValidationService.validateToken({
+          token: data.token,
+          platform: data.provider as 'github' | 'gitcode',
+          owner: data.owner_name,
+          repo: data.repo_name
+        });
+      } catch (validationError: any) {
+        logger.error('Token validation failed:', validationError);
+        res.status(400).json({
+          error: 'Validation failed',
+          message: validationError.message || 'Failed to validate token',
+        });
+        return;
+      }
+
+      if (!validationResult.valid) {
+        res.status(400).json({
+          error: 'Invalid token',
+          message: 'The provided token is invalid or does not have access to this repository',
         });
         return;
       }
@@ -89,7 +120,7 @@ export class RepositoryController {
           owner_name: data.owner_name,
           repo_name: data.repo_name,
           description: data.description || null,
-          is_validated: false, // Will be validated separately
+          is_validated: true,  // Now validated before creation
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         })
@@ -127,9 +158,10 @@ export class RepositoryController {
   async listByProject(req: Request, res: Response): Promise<void> {
     try {
       const userId = req.user?.id;
+      const supabase = req.supabase;
       const { projectId } = req.params;
 
-      if (!userId) {
+      if (!userId || !supabase) {
         res.status(401).json({
           error: 'Unauthorized',
           message: 'User authentication required',
@@ -145,10 +177,10 @@ export class RepositoryController {
         return;
       }
 
-      // Verify project exists and user has access
+      // Verify project exists
       const { data: project, error: projectError } = await supabase
         .from('projects')
-        .select('id, owner_id')
+        .select('id')
         .eq('id', projectId)
         .single();
 
@@ -160,7 +192,10 @@ export class RepositoryController {
         return;
       }
 
-      if (project.owner_id !== userId) {
+      // Verify user has access to the project
+      const projectIdStr = Array.isArray(projectId) ? projectId[0] : projectId;
+      const canAccess = await canAccessProject(supabase, userId, projectIdStr);
+      if (!canAccess) {
         res.status(403).json({
           error: 'Forbidden',
           message: 'You do not have permission to view this project',
@@ -204,9 +239,10 @@ export class RepositoryController {
   async delete(req: Request, res: Response): Promise<void> {
     try {
       const userId = req.user?.id;
+      const supabase = req.supabase;
       const { id } = req.params;
 
-      if (!userId) {
+      if (!userId || !supabase) {
         res.status(401).json({
           error: 'Unauthorized',
           message: 'User authentication required',
@@ -222,10 +258,10 @@ export class RepositoryController {
         return;
       }
 
-      // Fetch repository with project info
+      // Fetch repository
       const { data: repository, error: repoError } = await supabase
         .from('repositories')
-        .select('id, project_id, display_name, projects(owner_id)')
+        .select('id, project_id')
         .eq('id', id)
         .single();
 
@@ -237,9 +273,9 @@ export class RepositoryController {
         return;
       }
 
-      // Check if user owns the project
-      const projectOwner = (repository.projects as any)?.owner_id;
-      if (projectOwner !== userId) {
+      // Check if user can edit the project
+      const canEdit = await canEditProject(supabase, userId, repository.project_id);
+      if (!canEdit) {
         logger.warn(`User ${userId} attempted to delete repository ${id} they don't own`);
         res.status(403).json({
           error: 'Forbidden',
@@ -275,6 +311,85 @@ export class RepositoryController {
         error: 'Internal server error',
         message: 'An unexpected error occurred while deleting the repository',
       });
+    }
+  }
+
+  /**
+   * Validate a repository token and mark it as validated
+   * PATCH /api/repositories/:id/validate
+   */
+  async validate(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      const supabase = req.supabase;
+      const { id } = req.params;
+
+      if (!userId || !supabase) {
+        res.status(401).json({ error: 'Unauthorized', message: 'User authentication required' });
+        return;
+      }
+
+      if (!id) {
+        res.status(400).json({ error: 'Bad request', message: 'Repository ID is required' });
+        return;
+      }
+
+      const { data: repository, error: repoError } = await supabase
+        .from('repositories')
+        .select('id, project_id, provider, url, token_encrypted, owner_name, repo_name')
+        .eq('id', id)
+        .single();
+
+      if (repoError || !repository) {
+        res.status(404).json({ error: 'Not found', message: 'Repository not found' });
+        return;
+      }
+
+      const canEdit = await canEditProject(supabase, userId, repository.project_id);
+      if (!canEdit) {
+        res.status(403).json({ error: 'Forbidden', message: 'You do not have permission to validate this repository' });
+        return;
+      }
+
+      // Decrypt token
+      const decryptedToken = decryptToken(repository.token_encrypted);
+
+      const validationResult = await TokenValidationService.validateToken({
+        token: decryptedToken,
+        platform: repository.provider,
+        owner: repository.owner_name,
+        repo: repository.repo_name,
+      });
+
+      if (!validationResult.valid) {
+        res.status(200).json({
+          valid: false,
+          message: validationResult.error || 'Token validation failed',
+          repository_id: id,
+        });
+        return;
+      }
+
+      const { data: updated, error: updateError } = await supabase
+        .from('repositories')
+        .update({ is_validated: true, updated_at: new Date().toISOString() })
+        .eq('id', id)
+        .select('id, project_id, provider, url, display_name, owner_name, repo_name, description, is_validated, last_sync_at, created_at, updated_at')
+        .single();
+
+      if (updateError || !updated) {
+        logger.error('Failed to update repository validation status:', updateError);
+        res.status(500).json({ error: 'Internal server error', message: 'Failed to update validation status' });
+        return;
+      }
+
+      res.status(200).json({
+        valid: true,
+        repository: updated,
+      });
+    } catch (error) {
+      logger.error('Repository validate error:', error);
+      res.status(500).json({ error: 'Internal server error', message: 'An unexpected error occurred' });
     }
   }
 }

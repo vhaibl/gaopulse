@@ -62,29 +62,39 @@ export function RepositoryForm({
       return;
     }
 
+    const repoInfo = extractRepoInfo(url);
+    if (!repoInfo) {
+      setErrors({ url: 'Could not extract repository information from URL' });
+      return;
+    }
+
     setErrors({});
     setValidationStatus({ status: 'validating' });
 
     try {
-      const repoInfo = extractRepoInfo(url);
-      if (!repoInfo) {
+      const result = await api.validation.validateToken(projectId, {
+        provider: repoInfo.provider,
+        url,
+        token,
+      });
+
+      if (result.valid) {
+        setValidationStatus({
+          status: 'success',
+          message: result.username
+            ? `Token valid for ${result.username}`
+            : 'Token is valid',
+        });
+      } else {
         setValidationStatus({
           status: 'error',
-          message: 'Could not extract repository information from URL',
+          message: result.error || 'Token validation failed',
         });
-        return;
       }
-
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-
-      setValidationStatus({
-        status: 'success',
-        message: 'Repository URL and token format are valid',
-      });
-    } catch (error) {
+    } catch (error: any) {
       setValidationStatus({
         status: 'error',
-        message: error instanceof Error ? error.message : 'Validation failed',
+        message: error.message || 'Validation request failed',
       });
     }
   };

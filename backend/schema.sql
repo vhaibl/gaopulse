@@ -81,12 +81,12 @@ END;
 
 CREATE TRIGGER IF NOT EXISTS cached_issues_fts_delete
 AFTER DELETE ON cached_issues BEGIN
-    DELETE FROM cached_issues_fts WHERE rowid = old.rowid;
+    INSERT INTO cached_issues_fts(cached_issues_fts, rowid) VALUES('delete', old.rowid);
 END;
 
 CREATE TRIGGER IF NOT EXISTS cached_issues_fts_update
 AFTER UPDATE ON cached_issues BEGIN
-    DELETE FROM cached_issues_fts WHERE rowid = old.rowid;
+    INSERT INTO cached_issues_fts(cached_issues_fts, rowid) VALUES('delete', old.rowid);
     INSERT INTO cached_issues_fts(rowid, id, title, body)
     VALUES (new.rowid, new.id, new.title, new.body);
 END;
@@ -154,12 +154,12 @@ END;
 
 CREATE TRIGGER IF NOT EXISTS cached_prs_fts_delete
 AFTER DELETE ON cached_pull_requests BEGIN
-    DELETE FROM cached_pull_requests_fts WHERE rowid = old.rowid;
+    INSERT INTO cached_pull_requests_fts(cached_pull_requests_fts, rowid) VALUES('delete', old.rowid);
 END;
 
 CREATE TRIGGER IF NOT EXISTS cached_prs_fts_update
 AFTER UPDATE ON cached_pull_requests BEGIN
-    DELETE FROM cached_pull_requests_fts WHERE rowid = old.rowid;
+    INSERT INTO cached_pull_requests_fts(cached_pull_requests_fts, rowid) VALUES('delete', old.rowid);
     INSERT INTO cached_pull_requests_fts(rowid, id, title, body)
     VALUES (new.rowid, new.id, new.title, new.body);
 END;
