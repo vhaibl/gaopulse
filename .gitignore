@@ -45,6 +45,9 @@ tmp/
 temp/
 *.tmp
 
+# Backups
+backups/
+
 # OS
 Thumbs.db
 .DS_Store
