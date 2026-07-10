@@ -7,39 +7,101 @@ import { supabase } from '@/lib/supabase';
 import { Breadcrumbs } from './Breadcrumbs';
 import './Header.css';
 
+/**
+ * Header component
+ *
+ * AUTH GUARD STRATEGY:
+ * 1. MIDDLEWARE: Primary defense - redirects without server-side session
+ * 2. getSession(): Carries cookies from middleware, hydrates app state
+ * 3. localStorage: Client-side fallback if cookies missing (user navigated directly)
+ *
+ * WHY CLIENT GUARD IF MIDDLEWARE EXISTS:
+ * - User navigates directly to /projects (skips middleware on browser refresh)
+ * - Survival mechanism - app still works via localStorage fallback
+ */
 export function Header() {
   const pathname = usePathname();
   const router = useRouter();
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [sessionError, setSessionError] = useState<string | null>(null);
 
   useEffect(() => {
+    let mounted = true;
+
     async function loadUser() {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user?.email) {
-        setUserEmail(session.user.email);
+      try {
+        const { data: { session }, error } = await supabase.auth.getSession();
+
+        if (error) {
+          console.error('Failed to get session:', error);
+          setSessionError(error.message);
+          return;
+        }
+
+        if (mounted && session?.user?.email) {
+          setUserEmail(session.user.email);
+        }
+      } catch (error: any) {
+        console.error('Network error:', error);
+      } finally {
+        if (mounted) {
+          setIsLoading(false);
+        }
       }
     }
 
     loadUser();
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user?.email) {
-        setUserEmail(session.user.email);
-      } else {
-        setUserEmail(null);
+    // Listen for auth state changes (token refresh, sign out)
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        if (mounted && session?.user?.email) {
+          setUserEmail(session.user.email);
+        } else if (mounted) {
+          setUserEmail(null);
+        }
       }
-    });
+    );
 
     return () => {
+      mounted = false;
       authListener.subscription.unsubscribe();
     };
   }, []);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
-    localStorage.removeItem('auth_token');
-    router.push('/login');
+    try {
+      await supabase.auth.signOut();
+
+      // Clean up localStorage token (legacy for client-side API calls)
+      localStorage.removeItem('auth_token');
+
+      router.push('/login');
+      router.refresh();
+    } catch (error: any) {
+      console.error('Logout failed:', error);
+      // Even if API call fails, try basic navigation
+      router.push('/login');
+    }
   };
+
+  // Show loading state or error
+  if (isLoading) {
+    return (
+      <header className="header">
+        <div className="header__container">Loading...</div>
+      </header>
+    );
+  }
+
+  if (sessionError) {
+    return (
+      <header className="header">
+        <div className="header__container">Error: {sessionError} - <Link href="/login">Sign In</Link></div>
+      </header>
+    );
+  }
 
   // Don't render header on login/register pages or when not authenticated
   if (!userEmail || pathname === '/login' || pathname === '/register') {

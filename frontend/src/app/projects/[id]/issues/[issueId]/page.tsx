@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useCommentsSubscription } from '@/hooks/useCommentsSubscription';
+import { ConnectionBadge } from '@/components/ConnectionBadge';
 
 interface Issue {
   id: string;
@@ -26,18 +28,6 @@ interface Issue {
   };
 }
 
-interface Comment {
-  id: string;
-  content: string;
-  created_at: string;
-  updated_at: string;
-  user: {
-    id: string;
-    username: string;
-    email: string;
-  };
-}
-
 export default function IssueDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -45,7 +35,6 @@ export default function IssueDetailPage() {
   const projectId = params.id as string;
 
   const [issue, setIssue] = useState<Issue | null>(null);
-  const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [commentContent, setCommentContent] = useState('');
@@ -53,6 +42,15 @@ export default function IssueDetailPage() {
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [editContent, setEditContent] = useState('');
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+
+  // Realtime subscription for issue comments
+  const {
+    comments,
+    isLoading: commentsLoading,
+    error: commentsError,
+    connectionStatus,
+    refetch,
+  } = useCommentsSubscription('issue', issueId);
 
   useEffect(() => {
     loadData();
@@ -73,9 +71,6 @@ export default function IssueDetailPage() {
 
       setCurrentUserId(session.user.id);
 
-      const token = session.access_token;
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
-
       // Load issue from Supabase directly to get repository info
       const { data: issueData, error: issueError } = await supabase
         .from('issues')
@@ -91,16 +86,6 @@ export default function IssueDetailPage() {
       }
 
       setIssue(issueData);
-
-      // Load comments
-      const commentsRes = await fetch(`${apiUrl}/issues/${issueId}/comments`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-
-      if (commentsRes.ok) {
-        const commentsData = await commentsRes.json();
-        setComments(commentsData.data || []);
-      }
     } catch (err) {
       console.error('Failed to load data:', err);
       setError(err instanceof Error ? err.message : 'Failed to load data');
@@ -139,7 +124,9 @@ export default function IssueDetailPage() {
       }
 
       setCommentContent('');
-      await loadData(); // Reload to show new comment
+      // Realtime subscription will pick up the INSERT event automatically.
+      // Refetch as a fallback in case realtime is disconnected.
+      await refetch();
     } catch (err) {
       console.error('Failed to create comment:', err);
       setError('Failed to create comment');
@@ -175,7 +162,8 @@ export default function IssueDetailPage() {
 
       setEditingCommentId(null);
       setEditContent('');
-      await loadData();
+      // Realtime will update via UPDATE event; refetch as fallback.
+      await refetch();
     } catch (err) {
       console.error('Failed to update comment:', err);
       setError('Failed to update comment');
@@ -205,7 +193,8 @@ export default function IssueDetailPage() {
         throw new Error('Failed to delete comment');
       }
 
-      await loadData();
+      // Realtime will remove via DELETE event; refetch as fallback.
+      await refetch();
     } catch (err) {
       console.error('Failed to delete comment:', err);
       setError('Failed to delete comment');
@@ -304,34 +293,78 @@ export default function IssueDetailPage() {
 
         {/* Comments Section */}
         <div className="mb-8">
-          <h2 className="text-xl font-bold mb-4" style={{ color: 'var(--text-primary)' }}>
-            Comments ({comments.length})
-          </h2>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
+              Comments ({comments.length})
+            </h2>
+            <ConnectionBadge status={connectionStatus} className="text-sm" />
+          </div>
 
-          {comments.length === 0 ? (
+          {commentsError && (
+            <div
+              className="p-3 rounded-md mb-4"
+              style={{ background: 'var(--error-bg)', color: 'var(--error)' }}
+            >
+              {commentsError.message || 'Failed to load comments'}
+            </div>
+          )}
+
+          {commentsLoading && comments.length === 0 ? (
+            <p className="text-center py-8" style={{ color: 'var(--text-secondary)' }}>
+              Loading comments...
+            </p>
+          ) : comments.length === 0 ? (
             <p className="text-center py-8" style={{ color: 'var(--text-secondary)' }}>
               No comments yet. Be the first to comment!
             </p>
           ) : (
             <div className="space-y-4 mb-6">
-              {comments.map(comment => (
-                <div key={comment.id} className="p-4 rounded-lg border" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
+              {comments.map((comment, index) => (
+                <div
+                  key={comment.id}
+                  className="p-4 rounded-lg border transition-all duration-200"
+                  style={{
+                    background: 'var(--surface)',
+                    borderColor: 'var(--border)',
+                    // Add staggered animation for new comments
+                    animationDelay: `${index * 0.1}s`,
+                  }}
+                >
                   <div className="flex items-start justify-between mb-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                        {comment.user.username || comment.user.email}
-                      </span>
-                      <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-                        {new Date(comment.created_at).toLocaleString()}
-                      </span>
-                      {comment.created_at !== comment.updated_at && (
-                        <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                          (edited)
+                      <div className="shrink-0">
+                        <div
+                          className="inline-block rounded-full px-3 py-1 text-xs font-medium"
+                          style={{
+                            background: 'var(--surface-2)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          {(() => {
+                            const u = Array.isArray(comment.user) ? comment.user[0] : comment.user;
+                            return u?.username || u?.email || 'Anonymous';
+                          })()}
+                        </div>
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          {(() => {
+                            const u = Array.isArray(comment.user) ? comment.user[0] : comment.user;
+                            return u?.username || u?.email || 'Anonymous';
+                          })()}
                         </span>
-                      )}
+                        <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                          {new Date(comment.created_at).toLocaleString()}
+                          {comment.created_at !== comment.updated_at && (
+                            <span className="ml-1" style={{ color: 'var(--text-secondary)' }}>
+                              (edited)
+                            </span>
+                          )}
+                        </span>
+                      </div>
                     </div>
 
-                    {currentUserId === comment.user.id && (
+                    {currentUserId === comment.user_id && (
                       <div className="flex gap-2">
                         <button
                           onClick={() => {
@@ -355,7 +388,7 @@ export default function IssueDetailPage() {
                   </div>
 
                   {editingCommentId === comment.id ? (
-                    <div>
+                    <div className="animate-slide-in">
                       <textarea
                         value={editContent}
                         onChange={(e) => setEditContent(e.target.value)}

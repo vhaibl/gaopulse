@@ -191,6 +191,187 @@ export class CommentsController {
   }
 
   /**
+   * Create a comment on a pull request
+   * POST /api/pull-requests/:id/comments
+   */
+  async createPrComment(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      const supabase = req.supabase;
+      const { id: rawId } = req.params;
+      const id = Array.isArray(rawId) ? rawId[0] : rawId;
+      const { content } = req.body;
+
+      if (!userId || !supabase) {
+        res.status(401).json({
+          error: 'Unauthorized',
+          message: 'User authentication required',
+        });
+        return;
+      }
+
+      if (!id || !content) {
+        res.status(400).json({
+          error: 'Bad request',
+          message: 'PR ID and content are required',
+        });
+        return;
+      }
+
+      // Get PR with repository info to check access
+      const { data: pr, error: prError } = await supabase
+        .from('pull_requests')
+        .select(`
+          id,
+          repository:repositories!inner(id, project_id)
+        `)
+        .eq('id', id)
+        .single();
+
+      if (prError || !pr) {
+        res.status(404).json({
+          error: 'Not found',
+          message: 'Pull request not found',
+        });
+        return;
+      }
+
+      const repository = pr.repository as unknown as { id: string; project_id: string };
+      const canAccess = await canAccessProject(supabase, userId, repository.project_id);
+      if (!canAccess) {
+        res.status(403).json({
+          error: 'Forbidden',
+          message: 'You do not have permission to comment on this pull request',
+        });
+        return;
+      }
+
+      const { data: comment, error: commentError } = await supabase
+        .from('pr_comments')
+        .insert({
+          pr_id: id,
+          user_id: userId,
+          content,
+        })
+        .select(`
+          id,
+          content,
+          created_at,
+          updated_at,
+          user:users!inner(id, username, email)
+        `)
+        .single();
+
+      if (commentError || !comment) {
+        logger.error('Failed to create PR comment', { error: commentError });
+        res.status(500).json({
+          error: 'Internal server error',
+          message: 'Failed to create comment',
+        });
+        return;
+      }
+
+      res.status(201).json({
+        data: comment,
+      });
+    } catch (error) {
+      logger.error('Create PR comment error:', error);
+      res.status(500).json({
+        error: 'Internal server error',
+        message: 'An unexpected error occurred while creating the comment',
+      });
+    }
+  }
+
+  /**
+   * Get comments for a pull request
+   * GET /api/pull-requests/:id/comments
+   */
+  async getPrComments(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      const supabase = req.supabase;
+      const { id: rawId } = req.params;
+      const id = Array.isArray(rawId) ? rawId[0] : rawId;
+
+      if (!userId || !supabase) {
+        res.status(401).json({
+          error: 'Unauthorized',
+          message: 'User authentication required',
+        });
+        return;
+      }
+
+      if (!id) {
+        res.status(400).json({
+          error: 'Bad request',
+          message: 'PR ID is required',
+        });
+        return;
+      }
+
+      const { data: pr, error: prError } = await supabase
+        .from('pull_requests')
+        .select(`
+          id,
+          repository:repositories!inner(id, project_id)
+        `)
+        .eq('id', id)
+        .single();
+
+      if (prError || !pr) {
+        res.status(404).json({
+          error: 'Not found',
+          message: 'Pull request not found',
+        });
+        return;
+      }
+
+      const repository = pr.repository as unknown as { id: string; project_id: string };
+      const canAccess = await canAccessProject(supabase, userId, repository.project_id);
+      if (!canAccess) {
+        res.status(403).json({
+          error: 'Forbidden',
+          message: 'You do not have permission to view comments on this pull request',
+        });
+        return;
+      }
+
+      const { data: comments, error: commentsError } = await supabase
+        .from('pr_comments')
+        .select(`
+          id,
+          content,
+          created_at,
+          updated_at,
+          user:users!inner(id, username, email)
+        `)
+        .eq('pr_id', id)
+        .order('created_at', { ascending: true });
+
+      if (commentsError) {
+        logger.error('Failed to fetch PR comments', { error: commentsError });
+        res.status(500).json({
+          error: 'Internal server error',
+          message: 'Failed to fetch comments',
+        });
+        return;
+      }
+
+      res.status(200).json({
+        data: comments || [],
+        count: (comments || []).length,
+      });
+    } catch (error) {
+      logger.error('Get PR comments error:', error);
+      res.status(500).json({
+        error: 'Internal server error',
+        message: 'An unexpected error occurred while fetching comments',
+      });
+    }
+  }
+
+  /**
    * Update a comment
    * PATCH /api/comments/:id
    */
@@ -218,12 +399,25 @@ export class CommentsController {
         return;
       }
 
-      // Check if user owns the comment
-      const { data: comment, error: commentError } = await supabase
+      // Check if user owns the comment (search both issue and pr comments)
+      let commentTable = 'issue_comments';
+      let { data: comment, error: commentError } = await supabase
         .from('issue_comments')
         .select('id, user_id')
         .eq('id', id)
         .single();
+
+      if (commentError || !comment) {
+        // Try pr_comments
+        const prResult = await supabase
+          .from('pr_comments')
+          .select('id, user_id')
+          .eq('id', id)
+          .single();
+        comment = prResult.data;
+        commentError = prResult.error;
+        commentTable = 'pr_comments';
+      }
 
       if (commentError || !comment) {
         res.status(404).json({
@@ -243,7 +437,7 @@ export class CommentsController {
 
       // Update comment
       const { data: updated, error: updateError } = await supabase
-        .from('issue_comments')
+        .from(commentTable)
         .update({ content })
         .eq('id', id)
         .select(`
@@ -303,12 +497,24 @@ export class CommentsController {
         return;
       }
 
-      // Check if user owns the comment
-      const { data: comment, error: commentError } = await supabase
+      // Check if user owns the comment (search both tables)
+      let commentTable = 'issue_comments';
+      let { data: comment, error: commentError } = await supabase
         .from('issue_comments')
         .select('id, user_id')
         .eq('id', id)
         .single();
+
+      if (commentError || !comment) {
+        const prResult = await supabase
+          .from('pr_comments')
+          .select('id, user_id')
+          .eq('id', id)
+          .single();
+        comment = prResult.data;
+        commentError = prResult.error;
+        commentTable = 'pr_comments';
+      }
 
       if (commentError || !comment) {
         res.status(404).json({
@@ -328,7 +534,7 @@ export class CommentsController {
 
       // Delete comment
       const { error: deleteError } = await supabase
-        .from('issue_comments')
+        .from(commentTable)
         .delete()
         .eq('id', id);
 

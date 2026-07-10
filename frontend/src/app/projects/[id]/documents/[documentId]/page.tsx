@@ -12,6 +12,8 @@ import { CommentHighlighter } from '@/components/documents/CommentHighlighter';
 import { TextSelectionHandler, SelectionOffsets } from '@/components/documents/TextSelectionHandler';
 import { useDocumentDraft } from '@/lib/hooks/useDocumentDraft';
 import { useCommentColors } from '@/lib/hooks/useCommentColors';
+import { useCommentsSubscription } from '@/hooks/useCommentsSubscription';
+import { ConnectionBadge } from '@/components/ConnectionBadge';
 import type { DocumentComment } from '@/components/documents/CommentThread';
 
 interface DocumentData {
@@ -53,11 +55,26 @@ export default function DocumentEditorPage() {
   const [latestVersionFromConflict, setLatestVersionFromConflict] = useState(0);
 
   const [pendingSelection, setPendingSelection] = useState<PendingSelection | null>(null);
-  const [comments, setComments] = useState<DocumentComment[]>([]);
-  const [commentsLoading, setCommentsLoading] = useState(false);
   const [hoveredCommentId, setHoveredCommentId] = useState<string | null>(null);
+  const [comments, setComments] = useState<DocumentComment[]>([]);
 
   const { colorMap } = useCommentColors(comments);
+
+  // Realtime subscription for document comments
+  const {
+    comments: realtimeComments,
+    isLoading: commentsLoading,
+    error: _commentsError,
+    connectionStatus,
+    refetch: _refetch,
+  } = useCommentsSubscription('document', documentId);
+
+  // Sync realtime comments into local state
+  useEffect(() => {
+    if (realtimeComments.length > 0 || commentsLoading === false) {
+      setComments(realtimeComments as DocumentComment[]);
+    }
+  }, [realtimeComments, commentsLoading]);
 
   useEffect(() => {
     console.log('[DocumentPage] ColorMap computed:', {
@@ -105,22 +122,28 @@ export default function DocumentEditorPage() {
     loadDocument();
   }, [documentId]);
 
-  const loadComments = useCallback(async () => {
-    setCommentsLoading(true);
+  const handleLoadComments = useCallback(async () => {
     try {
       const response = await api.documents.listComments(documentId);
-      console.log('[DocumentPage] Loaded comments:', response.comments?.length || 0);
       setComments(response.comments || []);
     } catch (err: any) {
       console.error('Failed to load comments:', err);
-    } finally {
-      setCommentsLoading(false);
     }
   }, [documentId]);
 
+  // Realtime subscription will handle updates automatically
+  // This is just for initial load via API (returns richer data with author info)
   useEffect(() => {
-    loadComments();
-  }, [loadComments]);
+    handleLoadComments();
+  }, [handleLoadComments]);
+
+  // Reconcile with realtime updates - when realtime fires, refresh from API
+  // to get the full author info (realtime payloads don't include joins)
+  useEffect(() => {
+    if (connectionStatus === 'connected' && realtimeComments.length > 0) {
+      handleLoadComments();
+    }
+  }, [realtimeComments.length, connectionStatus]);
 
   const handleContentChange = useCallback((newContent: string) => {
     setCurrentContent(newContent);
@@ -238,6 +261,7 @@ export default function DocumentEditorPage() {
           >
             {document.title}
           </h1>
+          <ConnectionBadge status={connectionStatus} />
         </div>
 
         {/* Draft restored notice */}
@@ -331,6 +355,7 @@ export default function DocumentEditorPage() {
               commentsLoading={commentsLoading}
               onCommentHover={handleCommentHover}
               colorMap={colorMap}
+              connectionStatus={connectionStatus}
             />
           </div>
         </div>

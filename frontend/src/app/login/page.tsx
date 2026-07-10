@@ -2,12 +2,33 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+
+/**
+ * Login Page
+ *
+ * AUTH FLOW (Supabase SSR):
+ * 1. Client signs in with supabase.auth.signInWithPassword (localStorage)
+ * 2. Browser stores session in localStorage + browser cookies (if configured)
+ * 3. Navigate to /projects → browser sends cookies automatically
+ * 4. Middleware reads cookies → validates session → allows access
+ *
+ * COOKIE SYNC:
+ * - Supabase BrowserClient auto-syncs with server via cookies
+ * - Middleware handles token refresh and cookie updates
+ * - No manual sync endpoint needed (middleware does it on every request)
+ *
+ * FALLBACK:
+ * - Client-side guards (Header getSession) work via localStorage
+ * - If cookies fail, localStorage auth still prevents hard failures
+ */
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const router = useRouter();
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,8 +51,12 @@ export default function LoginPage() {
       if (error) throw error;
 
       if (data.session) {
+        // Store token in localStorage for client-side API calls (legacy)
         localStorage.setItem('auth_token', data.session.access_token);
-        window.location.href = '/projects';
+
+        // Navigate to projects - middleware will read cookies and validate
+        router.push('/projects');
+        router.refresh();
       }
     } catch (error: any) {
       setError(error.message || 'Login failed');
@@ -59,7 +84,9 @@ export default function LoginPage() {
         if (sessionError) throw sessionError;
 
         localStorage.setItem('auth_token', data.session.access_token);
-        window.location.href = '/projects';
+
+        router.push('/projects');
+        router.refresh();
       }
     } catch (error: any) {
       setError(error.message || 'Demo login failed');
