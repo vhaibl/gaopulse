@@ -199,9 +199,10 @@ export default function PullRequestsPage() {
                 : `opened ${createdDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
 
               return (
-                <div
+                <Link
                   key={pr.id}
-                  className="p-3 rounded-lg border hover:border-opacity-80 transition-all"
+                  href={`/projects/${projectId}/pulls/${pr.id}`}
+                  className="p-3 rounded-lg border hover:border-opacity-80 transition-all block"
                   style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
                 >
                   {/* Title - single line with truncation */}
@@ -264,7 +265,7 @@ export default function PullRequestsPage() {
                       ))}
                     </div>
                   )}
-                </div>
+                </Link>
               );
             })}
           </div>

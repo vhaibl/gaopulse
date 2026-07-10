@@ -51,7 +51,7 @@ router.get(
 
 /**
  * @route   PATCH /api/comments/:id
- * @desc    Update a comment
+ * @desc    Update a comment (works for both issue and PR comments)
  * @access  Protected
  */
 router.patch(
@@ -62,13 +62,35 @@ router.patch(
 
 /**
  * @route   DELETE /api/comments/:id
- * @desc    Delete a comment
+ * @desc    Delete a comment (works for both issue and PR comments)
  * @access  Protected
  */
 router.delete(
   '/comments/:id',
   authenticateToken,
   commentsController.deleteComment.bind(commentsController)
+);
+
+/**
+ * @route   POST /api/pull-requests/:id/comments
+ * @desc    Create a comment on a pull request
+ * @access  Protected
+ */
+router.post(
+  '/pull-requests/:id/comments',
+  authenticateToken,
+  commentsController.createPrComment.bind(commentsController)
+);
+
+/**
+ * @route   GET /api/pull-requests/:id/comments
+ * @desc    Get all comments for a pull request
+ * @access  Protected
+ */
+router.get(
+  '/pull-requests/:id/comments',
+  authenticateToken,
+  commentsController.getPrComments.bind(commentsController)
 );
 
 export default router;

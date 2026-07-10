@@ -5,6 +5,8 @@ import { api } from '@/lib/api';
 import { CommentThread, DocumentComment } from './CommentThread';
 import { CommentForm } from './CommentForm';
 import type { Color } from '@/lib/commentColors';
+import { ConnectionBadge } from '@/components/ConnectionBadge';
+import type { ConnectionStatus } from '@/hooks/useCommentsSubscription';
 
 export interface PendingSelection {
   start_offset: number;
@@ -37,6 +39,8 @@ export interface CommentSidebarProps {
   commentsLoading?: boolean;
   /** Color map from parent (computed with useCommentColors). */
   colorMap?: Map<string, Color>;
+  /** Realtime connection status from parent. */
+  connectionStatus?: ConnectionStatus;
 }
 
 /**
@@ -74,6 +78,7 @@ export function CommentSidebar({
   onCommentsChange,
   commentsLoading = false,
   colorMap: colorMapProp,
+  connectionStatus = 'connected',
 }: CommentSidebarProps) {
   const [comments, setComments] = useState<DocumentComment[]>(commentsProp);
   const [isLoading, setIsLoading] = useState(commentsLoading);
@@ -174,17 +179,20 @@ export function CommentSidebar({
         >
           Comments
         </h2>
-        <span
-          className="px-2 py-0.5 text-xs font-medium"
-          style={{
-            background: 'var(--surface)',
-            color: 'var(--text-secondary)',
-            border: '1px solid var(--border)',
-            borderRadius: 'var(--radius-full)',
-          }}
-        >
-          {comments.length}
-        </span>
+        <div className="flex items-center gap-2">
+          <ConnectionBadge status={connectionStatus} />
+          <span
+            className="px-2 py-0.5 text-xs font-medium"
+            style={{
+              background: 'var(--surface)',
+              color: 'var(--text-secondary)',
+              border: '1px solid var(--border)',
+              borderRadius: 'var(--radius-full)',
+            }}
+          >
+            {comments.length}
+          </span>
+        </div>
       </div>
 
       {pendingSelection && (
