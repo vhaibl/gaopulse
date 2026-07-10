@@ -1,0 +1,194 @@
+/* Import base modal styles from SpawnAgentModal */
+@import './SpawnAgentModal.css';
+
+/* Additional styles specific to CreateTaskModal */
+
+.create-task-modal .modal-container {
+  max-width: 700px;
+}
+
+.form-textarea {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-family: inherit;
+  color: var(--text-primary);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  outline: none;
+  transition: all 0.15s ease;
+  resize: vertical;
+  min-height: 100px;
+}
+
+.form-textarea:focus {
+  border-color: var(--signal);
+  box-shadow: 0 0 0 3px rgba(14, 156, 130, 0.1);
+}
+
+.form-textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Range slider for priority */
+.form-range {
+  width: 100%;
+  height: 8px;
+  border-radius: 4px;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  margin: 12px 0;
+}
+
+.form-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  border: 2px solid var(--signal);
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  transition: all 0.15s ease;
+}
+
+.form-range::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  border: 2px solid var(--signal);
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  transition: all 0.15s ease;
+}
+
+.form-range::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+}
+
+.form-range::-moz-range-thumb:hover {
+  transform: scale(1.1);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+}
+
+.form-range:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.form-range:disabled::-webkit-slider-thumb {
+  cursor: not-allowed;
+}
+
+.form-range:disabled::-moz-range-thumb {
+  cursor: not-allowed;
+}
+
+.priority-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 500;
+  margin-top: 8px;
+}
+
+/* Dependency list */
+.dependency-list {
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  margin-top: 12px;
+}
+
+.dependency-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  border-bottom: 1px solid var(--border);
+}
+
+.dependency-item:last-child {
+  border-bottom: none;
+}
+
+.dependency-item:hover {
+  background: var(--surface);
+}
+
+.dependency-item input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  accent-color: var(--signal);
+  flex-shrink: 0;
+}
+
+.dependency-item input[type='checkbox']:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.dependency-title {
+  flex: 1;
+  font-size: 14px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dependency-status {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  padding: 2px 8px;
+  background: var(--bg);
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+/* Custom scrollbar for dependency list */
+.dependency-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.dependency-list::-webkit-scrollbar-track {
+  background: var(--bg);
+  border-radius: 0 6px 6px 0;
+}
+
+.dependency-list::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 4px;
+}
+
+.dependency-list::-webkit-scrollbar-thumb:hover {
+  background: var(--text-tertiary);
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .create-task-modal .modal-container {
+    max-width: 100%;
+  }
+
+  .priority-labels {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .dependency-list {
+    max-height: 200px;
+  }
+}

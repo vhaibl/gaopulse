@@ -67,7 +67,7 @@ describe('AgentSimulatorService', () => {
           cost_usd: 0.0,
           tasks_completed: 0,
           tasks_failed: 0,
-          model: 'claude-sonnet-5-flash',
+          model: 'claude-fable-5-flash',
           capabilities: ['file_access', 'shell'],
           metadata: { test: 'data' },
         })

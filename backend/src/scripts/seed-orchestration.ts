@@ -126,12 +126,17 @@ async function createAgents(): Promise<string[]> {
 }
 
 /**
- * Create 20 tasks with hierarchical structure and dependencies
+ * Create at least 20 tasks with hierarchical structure and dependencies
  */
 async function createTasks() {
-  // Generate task tree with depth=2, branching=3
-  // This creates root + children + grandchildren
-  const tasks = await mockTaskGenerator.generateTaskTree(2, 3);
+  // Generate a deeper task tree to reach ~20 tasks
+  let tasks = await mockTaskGenerator.generateTaskTree(3, 3);
+
+  // If the random tree is small, add independent tasks until we have at least 20
+  while (tasks.length < 20) {
+    const additional = await mockTaskGenerator.generateTaskData(20 - tasks.length);
+    tasks = tasks.concat(additional);
+  }
 
   console.log(`  - Generated ${tasks.length} tasks in hierarchy`);
 

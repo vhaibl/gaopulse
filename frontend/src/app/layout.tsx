@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Manrope, JetBrains_Mono, Noto_Serif_SC } from 'next/font/google';
 import '../styles/globals.css';
-import { Breadcrumbs } from '@/components/Breadcrumbs';
+import { Header } from '@/components/Header';
 import { QueryProvider } from '@/lib/query-client';
 import GlobalSyncIndicator from '@/components/GlobalSyncIndicator';
 
@@ -50,7 +50,7 @@ export default function RootLayout({
       <body className={manrope.className}>
         <QueryProvider>
           <GlobalSyncIndicator />
-          <Breadcrumbs />
+          <Header />
           {children}
         </QueryProvider>
       </body>

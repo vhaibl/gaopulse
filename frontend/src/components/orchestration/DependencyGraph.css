@@ -1,0 +1,110 @@
+.dependency-graph-container {
+  position: relative;
+  width: 100%;
+  height: 500px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.dependency-graph-svg {
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.dependency-graph-svg:active {
+  cursor: grabbing;
+}
+
+.dependency-graph-node {
+  cursor: pointer;
+  transition: filter 0.2s ease;
+}
+
+.dependency-graph-node:hover {
+  filter: drop-shadow(0 0 6px var(--signal));
+}
+
+.dependency-graph-node--active {
+  filter: drop-shadow(0 0 8px var(--signal));
+  stroke: var(--signal);
+  stroke-width: 2px;
+}
+
+.dependency-graph-link {
+  stroke: var(--text-muted);
+  stroke-opacity: 0.6;
+  stroke-width: 1.5px;
+  marker-end: url(#dependency-arrow);
+}
+
+.dependency-graph-tooltip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  box-shadow: var(--shadow);
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+  z-index: 10;
+  max-width: 240px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.dependency-graph-tooltip--visible {
+  opacity: 1;
+}
+
+.dependency-graph-tooltip-title {
+  font-weight: 600;
+  margin: 0 0 6px 0;
+  color: var(--text-primary);
+}
+
+.dependency-graph-tooltip-row {
+  margin: 2px 0;
+  color: var(--text-secondary);
+}
+
+.dependency-graph-legend {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: rgba(var(--surface), 0.9);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  backdrop-filter: blur(4px);
+}
+
+.dependency-graph-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.dependency-graph-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.dependency-graph-empty,
+.dependency-graph-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}

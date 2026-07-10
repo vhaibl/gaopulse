@@ -34,6 +34,24 @@ export type TaskStatus =
   | 'cancelled';
 
 /**
+ * Model pricing for cost calculation (USD per 1 million tokens)
+ */
+const MODEL_PRICING: Record<string, number> = {
+  'claude-fable-5-flash': 0.1,
+  'claude-fable-5-pro': 0.5,
+};
+
+const DEFAULT_MODEL = 'claude-fable-5-flash';
+
+/**
+ * Calculate cost in USD for a given token count and model
+ */
+function calculateCost(tokens: number, model: string = DEFAULT_MODEL): number {
+  const pricePerMillion = MODEL_PRICING[model] ?? MODEL_PRICING[DEFAULT_MODEL];
+  return tokens * (pricePerMillion / 1_000_000);
+}
+
+/**
  * Role-specific simulation parameters
  */
 interface RoleSimulationParams {
@@ -139,7 +157,7 @@ export class AgentSimulatorService {
           started_at: now,
           last_heartbeat: now,
           last_activity_at: now,
-          model: 'claude-sonnet-5-flash', // Default model
+          model: DEFAULT_MODEL, // Default model
           capabilities: ['file_access', 'shell'],
           metadata: metadata || {},
         })
@@ -222,11 +240,13 @@ export class AgentSimulatorService {
    * @param taskId - UUID of the task
    */
   async simulateTaskExecution(agentId: string, taskId: string): Promise<void> {
+    let heartbeatInterval: NodeJS.Timeout | null = null;
+
     try {
-      // Get agent to determine role and parameters
+      // Get agent to determine role, model, and parameters
       const { data: agent, error: agentError } = await this.supabase
         .from('orchestration_agents')
-        .select('role, tasks_failed')
+        .select('role, model, tasks_failed')
         .eq('id', agentId)
         .single();
 
@@ -236,6 +256,7 @@ export class AgentSimulatorService {
       }
 
       const params = ROLE_PARAMS[agent.role as AgentRole];
+      const model = (agent.model as string) || DEFAULT_MODEL;
       const startTime = new Date();
 
       // Update agent status to running
@@ -245,6 +266,7 @@ export class AgentSimulatorService {
           status: 'running' as AgentStatus,
           current_task_id: taskId,
           last_activity_at: startTime.toISOString(),
+          output_preview: `Starting task ${taskId} execution...`,
         })
         .eq('id', agentId);
 
@@ -278,6 +300,13 @@ export class AgentSimulatorService {
         unit: 'count',
       });
 
+      // Start heartbeat loop (every 10 seconds)
+      heartbeatInterval = setInterval(() => {
+        this.updateHeartbeat(agentId).catch((err) => {
+          logger.debug('Heartbeat update failed during simulation', { agentId, error: err });
+        });
+      }, 10000);
+
       // Simulate work duration
       const durationSeconds = this.randomBetween(params.minDuration, params.maxDuration);
       const durationMs = durationSeconds * 1000;
@@ -287,10 +316,17 @@ export class AgentSimulatorService {
         taskId,
         role: agent.role,
         durationSeconds,
+        model,
       });
 
       // Wait for simulated duration
       await this.sleep(durationMs);
+
+      // Stop heartbeat loop
+      if (heartbeatInterval) {
+        clearInterval(heartbeatInterval);
+        heartbeatInterval = null;
+      }
 
       // Generate token consumption
       const tokensConsumed = Math.floor(
@@ -302,6 +338,8 @@ export class AgentSimulatorService {
 
       const endTime = new Date();
       const actualDurationSeconds = Math.floor((endTime.getTime() - startTime.getTime()) / 1000);
+      const actualDurationMinutes = Math.max(1, Math.floor(actualDurationSeconds / 60));
+      const tokensPerMinute = tokensConsumed / actualDurationMinutes;
 
       if (failed) {
         // Task failed
@@ -310,7 +348,7 @@ export class AgentSimulatorService {
           .update({
             status: 'failed' as TaskStatus,
             completed_at: endTime.toISOString(),
-            actual_duration_minutes: Math.floor(actualDurationSeconds / 60),
+            actual_duration_minutes: actualDurationMinutes,
           })
           .eq('id', taskId);
 
@@ -320,6 +358,8 @@ export class AgentSimulatorService {
             status: 'idle' as AgentStatus,
             current_task_id: null,
             tasks_failed: agent.tasks_failed + 1,
+            tokens_per_minute: tokensPerMinute,
+            output_preview: `Task failed after ${actualDurationSeconds}s`,
             last_activity_at: endTime.toISOString(),
           })
           .eq('id', agentId);
@@ -333,7 +373,7 @@ export class AgentSimulatorService {
           message: `Task execution failed after ${actualDurationSeconds}s`,
           severity: 'error',
           actor: 'agent',
-          metadata: { duration_seconds: actualDurationSeconds },
+          metadata: { duration_seconds: actualDurationSeconds, tokens_consumed: tokensConsumed },
         });
 
         // Create task_failed metric
@@ -353,7 +393,7 @@ export class AgentSimulatorService {
           .update({
             status: 'completed' as TaskStatus,
             completed_at: endTime.toISOString(),
-            actual_duration_minutes: Math.floor(actualDurationSeconds / 60),
+            actual_duration_minutes: actualDurationMinutes,
             progress_percent: 100,
           })
           .eq('id', taskId);
@@ -367,8 +407,8 @@ export class AgentSimulatorService {
 
         const newTokensConsumed = (currentAgent?.tokens_consumed || 0) + tokensConsumed;
         const newTasksCompleted = (currentAgent?.tasks_completed || 0) + 1;
-        const costPerToken = 0.000001; // $0.000001 per token (example pricing)
-        const newCostUsd = (currentAgent?.cost_usd || 0) + tokensConsumed * costPerToken;
+        const taskCost = calculateCost(tokensConsumed, model);
+        const newCostUsd = (currentAgent?.cost_usd || 0) + taskCost;
 
         await this.supabase
           .from('orchestration_agents')
@@ -376,8 +416,10 @@ export class AgentSimulatorService {
             status: 'idle' as AgentStatus,
             current_task_id: null,
             tokens_consumed: newTokensConsumed,
+            tokens_per_minute: tokensPerMinute,
             tasks_completed: newTasksCompleted,
             cost_usd: newCostUsd,
+            output_preview: `Completed task ${taskId} in ${actualDurationSeconds}s using ${tokensConsumed} tokens`,
             last_activity_at: endTime.toISOString(),
           })
           .eq('id', agentId);
@@ -394,6 +436,8 @@ export class AgentSimulatorService {
           metadata: {
             duration_seconds: actualDurationSeconds,
             tokens_consumed: tokensConsumed,
+            cost_usd: taskCost,
+            model,
           },
         });
 
@@ -420,6 +464,13 @@ export class AgentSimulatorService {
             value: actualDurationSeconds,
             unit: 'seconds',
           },
+          {
+            agent_id: agentId,
+            task_id: taskId,
+            metric_type: 'cost_incurred',
+            value: taskCost,
+            unit: 'usd',
+          },
         ]);
 
         logger.info('Task execution completed', {
@@ -427,10 +478,16 @@ export class AgentSimulatorService {
           taskId,
           actualDurationSeconds,
           tokensConsumed,
+          costUsd: taskCost,
+          model,
         });
       }
     } catch (error) {
       logger.error('Exception simulating task execution', { agentId, taskId, error });
+    } finally {
+      if (heartbeatInterval) {
+        clearInterval(heartbeatInterval);
+      }
     }
   }
 

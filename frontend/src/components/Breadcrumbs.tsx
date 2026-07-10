@@ -47,6 +47,7 @@ function getStaticLabel(segment: string): string {
   if (segment === 'projects') return 'Projects';
   if (segment === 'repositories') return 'Repositories';
   if (segment === 'documents') return 'Documents';
+  if (segment === 'orchestration') return 'Orchestration';
   return segment;
 }
 
@@ -100,14 +101,7 @@ export function Breadcrumbs() {
   if (items.length === 0) return null;
 
   return (
-    <nav
-      aria-label="Breadcrumb"
-      style={{
-        background: 'var(--surface)',
-        borderBottom: '1px solid var(--border)',
-        padding: 'var(--space-2) var(--space-4)',
-      }}
-    >
+    <nav aria-label="Breadcrumb">
       <ol
         style={{
           display: 'flex',
@@ -116,7 +110,6 @@ export function Breadcrumbs() {
           listStyle: 'none',
           margin: 0,
           padding: 0,
-          maxWidth: '1280px',
         }}
       >
         {items.map((item, index) => (

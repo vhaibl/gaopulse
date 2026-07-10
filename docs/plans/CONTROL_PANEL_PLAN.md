@@ -6,11 +6,77 @@
 
 **Scope:** ONLY the control panel UI and mock agent infrastructure. No actual agent implementation (Researcher, Architect, etc.) — use simple mocks for demonstration.
 
-**Reference:** Based on ORC.md architecture diagram (v1 target: "middle AI engineers led by an experienced manager")
+**Reference:** Based on ORC.md architecture diagram (v1 target: "middle AI engineers led by an experienced manager") — original archived at `docs/archive/ORC_original.md`
 
 ---
 
-## Architecture
+## Architecture Vision
+
+The control panel implements the **v1 evolution** of agent orchestration (2026-07-08 snapshot):
+
+### Evolution Stages
+
+**v0 (Initial):** Simple control panel with basic role support
+- Roles: `Implementor`, `Reviewer`
+- Task dependency management
+- Prompt-driven interaction between roles
+
+**v1 (Current Target):** Advanced control panel with human-team-like capabilities
+- Roles expanded to ~7 specialized roles matching a human development team
+- Automated role orchestration (no prompt-driven interactions)
+- Capability to prepare designs (`Researcher`, `Architect`)
+- Capability to decompose tasks (`Planner`)
+- All roles launched systematically based on task progress
+- Account Manager role to preserve context and talk to humans
+
+**v2 (Future):** Mature creative manager-led system
+- Dynamic role creation "on-the-fly"
+- Conflict resolution and design retract capabilities
+- More advanced AI agents
+
+### AI-Engineering Factory Architecture
+
+```
+┌─────────────────────────────────┐
+│   Human Architecture Board       │
+│   (Product Direction,            │
+│    Architecture, Security,        │
+│    API Policy, Release Plan)     │
+└─────────────┬───────────────────┘
+              ↓
+┌─────────────────────────────────┐
+│   Orchestration Harness          │
+│   (Task Decompositions,          │
+│    Model Running, Roles Assignment,│
+│    Artifacts Tracking)           │
+├─────────────────────────────────┤
+│   Engineering Agents:            │
+│   - Implement Agent              │
+│   - Test Agent                   │
+│   - Review Agent                 │
+│   - Performance Agent            │
+│   - Security Agent               │
+│   - Documents, Migration Agent   │
+└─────────────┬───────────────────┘
+              ↓
+┌─────────────────────────────────┐
+│   Knowledge Kits                 │
+│   (Repo, Build, Runtime, Kernel,  │
+│    Graphics, Compatibility)      │
+└─────────────┬───────────────────┘
+              ↓
+┌─────────────────────────────────┐
+│   Tools & Repository             │
+│   (File access, Git, Shell,      │
+│    Device Farm, Profiler, etc.) │
+└─────────────────────────────────┘
+```
+
+The Control Panel focuses on the **orchestration harness** layer — monitoring agents, tracking artifacts, and coordinating task execution.
+
+---
+
+## Orchestration of Agents: General Architecture
 
 ### System Components
 
@@ -37,17 +103,36 @@
 ### Tech Stack
 
 - **Frontend:** Next.js 14 App Router, React 18, TypeScript
-- **State Management:** TanStack Query + Zustand (already in project)
-- **Charts:** Recharts or Victory (to be decided based on research)
-- **Real-time:** Supabase Realtime subscriptions
+- **State Management:** TanStack Query v5 + Zustand 5 (already in project)
+- **Charts:** Recharts 3.x (primary) + D3.js 7.x (custom graphs)
+- **Workflow Viz:** Mermaid.js 11.x
+- **Real-time:** Supabase Realtime (SSE-based)
 - **Styling:** Tailwind CSS + existing design system (CODEX_DESIGN_GUIDE.md)
 - **Database:** Supabase PostgreSQL (extend existing schema)
+
+### Orchestration Role Model
+
+Based on ORC.md v1 evolution, the control panel monitors agents with the following specialized roles:
+
+| Role | Target Model | Purpose | Est. Duration | Token Usage | Failure Rate |
+|------|--------------|---------|---------------|-------------|--------------|
+| Researcher | LLM (research-capable) | Research APIs, analyze codebases | 20-60s | 500-2000 | 3% |
+| Architect | LLM (architect-capable) | Design architecture | 30-90s | 1000-3000 | 5% |
+| Planner | Decoding model | Decompose tasks, estimate effort | 15-45s | 300-1000 | 2% |
+| Implementor | DeepSeek Flash ($0.1/M) | Write code, implement features | 60-180s | 2000-5000 | 8% |
+| Reviewer | DeepSeek Pro ($0.5/M) | Code review, validation | 30-90s | 1000-3000 | 5% |
+
+**Key Technical Requirements for Mock Agents:**
+- **Token tracking:** Separate counters per role (showing cost breakdown on dashboard)
+- **Model-based pricing:**
+  - DeepSeek Flash: $0.1/1M tokens
+  - DeepSeek Pro: $0.5/1M tokens
+  - Unspecified models: $0.5/1M (default for heavy workflows)
+- **Behavioral realism:** Variable durations (normal distribution), occasional failures (5-10%), blocking states (2-3% for pending dependencies)
 
 ---
 
 ## Core Features
-
-### 1. Agent Monitor Dashboard
 
 **Display for each active agent:**
 - Agent role (Researcher, Architect, Implementor, etc.)

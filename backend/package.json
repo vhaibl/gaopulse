@@ -16,7 +16,7 @@
     "seed:prod": "node dist/scripts/seed.js",
     "test": "jest",
     "test:watch": "jest --watch",
-    "lint": "eslint src --ext .ts",
+    "lint": "eslint src",
     "clean": "rm -rf dist node_modules"
   },
   "dependencies": {

@@ -58,13 +58,6 @@ export default function ProjectsPage() {
     }
   };
 
-  const handleLogout = async () => {
-    const { supabase } = await import('@/lib/supabase');
-    await supabase.auth.signOut();
-    localStorage.removeItem('auth_token');
-    router.push('/login');
-  };
-
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newProject.name.trim()) return;
@@ -104,24 +97,7 @@ export default function ProjectsPage() {
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
-      {/* Header */}
-      <header className="border-b" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
-                GaoPulse
-              </h1>
-              <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-                {user?.email}
-              </p>
-            </div>
-            <Button variant="secondary" onClick={handleLogout}>
-              Logout
-            </Button>
-          </div>
-        </div>
-      </header>
+
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">

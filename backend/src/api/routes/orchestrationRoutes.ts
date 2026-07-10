@@ -26,6 +26,24 @@ function getTimeRange(req: Request): { start?: string; end?: string } {
 }
 
 /**
+ * Helper: Parse a duration string like '24h', '7d', '30d' into hours
+ */
+function parsePeriod(period: string): number {
+  const match = String(period).match(/^(\d+)(h|d)$/i);
+  if (!match) return 7 * 24; // default 7 days
+  const value = parseInt(match[1], 10);
+  const unit = match[2].toLowerCase();
+  return value * (unit === 'd' ? 24 : 1);
+}
+
+/**
+ * Helper: Format a date as ISO string
+ */
+function toIsoString(date: Date | string): string {
+  return typeof date === 'string' ? date : date.toISOString();
+}
+
+/**
  * Helper: Async handler wrapper to catch errors
  */
 const asyncHandler = (fn: (req: Request, res: Response) => Promise<void>) => {
@@ -176,6 +194,31 @@ router.delete('/agents/:id',  asyncHandler(async (req: Request, res: Response) =
   await agentSimulator.killAgent(id);
 
   res.json({ message: 'Agent killed', agentId: id });
+}));
+
+/**
+ * @route   GET /api/orchestration/agents/:id/runs
+ * @desc    Get run history for an agent
+ * @query   limit - Number of runs to return (default: 10, max: 50)
+ * @access  Protected
+ */
+router.get('/agents/:id/runs',  asyncHandler(async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 10));
+
+  const { data, error } = await supabase
+    .from('orchestration_runs')
+    .select('*')
+    .eq('agent_id', id)
+    .order('started_at', { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    res.status(500).json({ error: 'Failed to fetch runs', details: error.message });
+    return;
+  }
+
+  res.json({ data: data || [] });
 }));
 
 /**
@@ -570,7 +613,7 @@ router.get('/metrics',  asyncHandler(async (req: Request, res: Response) => {
   let query = supabase
     .from('orchestration_metrics')
     .select('*', { count: 'exact' })
-    .order('recorded_at', { ascending: false })
+    .order('timestamp', { ascending: false })
     .range(offset, offset + limit - 1);
 
   if (agent_id) {
@@ -586,11 +629,11 @@ router.get('/metrics',  asyncHandler(async (req: Request, res: Response) => {
   }
 
   if (start) {
-    query = query.gte('recorded_at', start);
+    query = query.gte('timestamp', start);
   }
 
   if (end) {
-    query = query.lte('recorded_at', end);
+    query = query.lte('timestamp', end);
   }
 
   const { data, error, count } = await query;
@@ -622,10 +665,6 @@ router.get('/metrics',  asyncHandler(async (req: Request, res: Response) => {
 router.get('/metrics/summary',  asyncHandler(async (req: Request, res: Response) => {
   const { agent_id } = req.query;
   const { start, end } = getTimeRange(req);
-
-  // Aggregate metrics using raw SQL for better performance
-  // Note: Supabase RPC functions would be better for complex aggregations
-  // For now, we'll fetch all relevant data and aggregate in memory
 
   let agentsQuery = supabase
     .from('orchestration_agents')
@@ -663,17 +702,262 @@ router.get('/metrics/summary',  asyncHandler(async (req: Request, res: Response)
 
   // Aggregate results
   const summary = {
-    totalTokens: agents?.reduce((sum, a) => sum + (a.tokens_consumed || 0), 0) || 0,
-    totalCost: agents?.reduce((sum, a) => sum + (a.cost_usd || 0), 0) || 0,
-    totalTasksCompleted: agents?.reduce((sum, a) => sum + (a.tasks_completed || 0), 0) || 0,
-    totalTasksFailed: agents?.reduce((sum, a) => sum + (a.tasks_failed || 0), 0) || 0,
-    tasksByStatus: tasks?.reduce((acc: Record<string, number>, t) => {
+    totalTokens: (agents || []).reduce((sum, a) => sum + (a.tokens_consumed || 0), 0),
+    totalCost: (agents || []).reduce((sum, a) => sum + (parseFloat(a.cost_usd) || 0), 0),
+    totalTasksCompleted: (agents || []).reduce((sum, a) => sum + (a.tasks_completed || 0), 0),
+    totalTasksFailed: (agents || []).reduce((sum, a) => sum + (a.tasks_failed || 0), 0),
+    tasksByStatus: (tasks || []).reduce((acc: Record<string, number>, t) => {
       acc[t.status] = (acc[t.status] || 0) + 1;
       return acc;
-    }, {}) || {},
+    }, {}),
   };
 
   res.json(summary);
+}));
+
+/**
+ * Helper: Build time buckets for a period
+ */
+function buildBuckets(startTime: Date, endTime: Date, hours: number): { label: string; timestamp: Date }[] {
+  const bucketCount = hours <= 24 ? Math.max(1, hours) : Math.max(1, Math.min(30, Math.ceil(hours / 24)));
+  const buckets: { label: string; timestamp: Date }[] = [];
+  for (let i = 0; i < bucketCount; i++) {
+    const progress = (i + 1) / bucketCount;
+    const offset = progress * (endTime.getTime() - startTime.getTime());
+    const timestamp = new Date(startTime.getTime() + offset);
+    const label = hours <= 24
+      ? timestamp.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })
+      : timestamp.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    buckets.push({ label, timestamp });
+  }
+  return buckets;
+}
+
+function toBucketKey(timestamp: string | Date, hours: number): string {
+  const d = new Date(timestamp);
+  return hours <= 24
+    ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}`
+    : d.toISOString().split('T')[0];
+}
+
+function toBucketLabel(timestamp: string | Date, hours: number): string {
+  const d = new Date(timestamp);
+  return hours <= 24
+    ? d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })
+    : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/**
+ * @route   GET /api/orchestration/metrics/aggregate
+ * @desc    Get aggregated metrics for charts and analytics
+ * @query   period - Duration string: 1h, 24h, 7d, 30d (default: 7d)
+ * @access  Protected
+ */
+router.get('/metrics/aggregate', asyncHandler(async (req: Request, res: Response) => {
+  const periodParam = (req.query.period as string) || '7d';
+  const hours = parsePeriod(periodParam);
+  const now = new Date();
+  const startTime = new Date(now.getTime() - hours * 60 * 60 * 1000);
+  const startIso = startTime.toISOString();
+
+  const [
+    { data: agents, error: agentsError },
+    { data: tasks, error: tasksError },
+    { data: metrics, error: metricsError },
+  ] = await Promise.all([
+    supabase
+      .from('orchestration_agents')
+      .select('id, role, status, tokens_consumed, cost_usd, tasks_completed, tasks_failed'),
+    supabase
+      .from('orchestration_tasks')
+      .select('id, status, created_at, completed_at, actual_duration_minutes, assigned_agent_id')
+      .gte('created_at', startIso),
+    supabase
+      .from('orchestration_metrics')
+      .select('agent_id, metric_type, value, timestamp')
+      .gte('timestamp', startIso),
+  ]);
+
+  if (agentsError || tasksError || metricsError) {
+    res.status(500).json({
+      error: 'Failed to fetch aggregate metrics',
+      details: (agentsError || tasksError || metricsError)?.message,
+    });
+    return;
+  }
+
+  const activeAgents = agents || [];
+  const activeTasks = tasks || [];
+  const activeMetrics = metrics || [];
+  const agentMap = new Map(activeAgents.map((a) => [a.id, a]));
+
+  const buckets = buildBuckets(startTime, now, hours);
+
+  const burndown = buckets.map((bucket, idx) => {
+    const total = activeTasks.filter(
+      (t) => new Date(t.created_at).getTime() <= bucket.timestamp.getTime()
+    ).length;
+    const completed = activeTasks.filter(
+      (t) =>
+        t.status === 'completed' &&
+        t.completed_at &&
+        new Date(t.completed_at).getTime() <= bucket.timestamp.getTime()
+    ).length;
+    const remaining = total - completed;
+    const ideal =
+      buckets.length > 1
+        ? Math.max(0, Math.round(total * (1 - idx / (buckets.length - 1))))
+        : 0;
+    return {
+      timestamp: bucket.timestamp.toISOString(),
+      label: bucket.label,
+      total_tasks: total,
+      completed_tasks: completed,
+      remaining_tasks: remaining,
+      ideal_progress: ideal,
+    };
+  });
+
+  const tokenMetrics = activeMetrics.filter((m) => m.metric_type === 'token_usage');
+  const tokenBuckets = new Map<string, { label: string; agents: Map<string, number> }>();
+  for (const m of tokenMetrics) {
+    if (!m.agent_id || !m.timestamp) continue;
+    const key = toBucketKey(m.timestamp, hours);
+    if (!tokenBuckets.has(key)) {
+      tokenBuckets.set(key, {
+        label: toBucketLabel(m.timestamp, hours),
+        agents: new Map(),
+      });
+    }
+    const bucket = tokenBuckets.get(key)!;
+    bucket.agents.set(m.agent_id, (bucket.agents.get(m.agent_id) || 0) + (m.value || 0));
+  }
+  const sortedTokenKeys = Array.from(tokenBuckets.keys()).sort();
+  const cumulativeTokens = new Map<string, number>();
+  const tokenUsage: Array<{
+    timestamp: string;
+    label: string;
+    agent_id: string;
+    agent_role: string;
+    tokens: number;
+    cumulative_tokens: number | undefined;
+  }> = [];
+  for (const key of sortedTokenKeys) {
+    const { label, agents: dayMap } = tokenBuckets.get(key)!;
+    for (const [agentId, tokens] of dayMap.entries()) {
+      const agent = agentMap.get(agentId);
+      cumulativeTokens.set(agentId, (cumulativeTokens.get(agentId) || 0) + tokens);
+      tokenUsage.push({
+        timestamp: key,
+        label,
+        agent_id: agentId,
+        agent_role: agent?.role || 'unknown',
+        tokens,
+        cumulative_tokens: cumulativeTokens.get(agentId),
+      });
+    }
+  }
+
+  // Compute cost from token usage metrics using role-based model pricing.
+  // Implementor / Reviewer use Pro ($0.5/M tokens), all other roles use Flash ($0.1/M tokens).
+  const TOKEN_PRICE_PER_ROLE: Record<string, number> = {
+    implementor: 0.5 / 1_000_000,
+    reviewer: 0.5 / 1_000_000,
+  };
+  const DEFAULT_TOKEN_PRICE = 0.1 / 1_000_000;
+
+  const agentTokens = new Map<string, number>();
+  const agentCost = new Map<string, number>();
+  for (const m of tokenMetrics) {
+    if (!m.agent_id) continue;
+    const agent = agentMap.get(m.agent_id);
+    const price = TOKEN_PRICE_PER_ROLE[agent?.role || ''] || DEFAULT_TOKEN_PRICE;
+    const tokens = m.value || 0;
+    const cost = tokens * price;
+    agentTokens.set(m.agent_id, (agentTokens.get(m.agent_id) || 0) + tokens);
+    agentCost.set(m.agent_id, (agentCost.get(m.agent_id) || 0) + cost);
+  }
+
+  const totalTokens = Array.from(agentTokens.values()).reduce((sum, v) => sum + v, 0);
+  const totalCost = activeAgents.reduce((sum, a) => {
+    const cost = agentCost.get(a.id) || parseFloat(a.cost_usd) || 0;
+    return sum + cost;
+  }, 0);
+
+  const costDistribution = activeAgents.map((a) => {
+    const tokens = agentTokens.get(a.id) || a.tokens_consumed || 0;
+    const cost = agentCost.get(a.id) || parseFloat(a.cost_usd) || 0;
+    const percentage = totalCost > 0 ? (cost / totalCost) * 100 : 0;
+    return {
+      agent_id: a.id,
+      agent_role: a.role,
+      cost_usd: cost.toFixed(4),
+      tokens_consumed: tokens,
+      percentage: parseFloat(percentage.toFixed(2)),
+    };
+  });
+
+  const velocityBuckets = new Map<string, { completed: number; failed: number; durations: number[]; label: string }>();
+  for (const t of activeTasks) {
+    const ts = t.status === 'completed' && t.completed_at ? t.completed_at : t.created_at;
+    const key = toBucketKey(ts, hours);
+    const label = toBucketLabel(ts, hours);
+    if (!velocityBuckets.has(key)) {
+      velocityBuckets.set(key, { completed: 0, failed: 0, durations: [], label });
+    }
+    const b = velocityBuckets.get(key)!;
+    if (t.status === 'completed') {
+      b.completed += 1;
+      if (t.actual_duration_minutes) b.durations.push(t.actual_duration_minutes);
+    } else if (t.status === 'failed') {
+      b.failed += 1;
+    }
+  }
+  const velocity = Array.from(velocityBuckets.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, b]) => ({
+      period: `${key}T00:00:00.000Z`,
+      label: b.label || toBucketLabel(key, hours),
+      tasks_completed: b.completed,
+      tasks_failed: b.failed,
+      average_duration_minutes: b.durations.length
+        ? Math.round(b.durations.reduce((s, v) => s + v, 0) / b.durations.length)
+        : 0,
+    }));
+
+  const utilization = activeAgents.map((a) => {
+    const activeTime = (a.tasks_completed || 0) * 15 + (a.tasks_failed || 0) * 5;
+    const idleTime = Math.max(0, activeTime + 30);
+    const pct = activeTime + idleTime > 0 ? Math.round((activeTime / (activeTime + idleTime)) * 100) : 0;
+    return {
+      agent_id: a.id,
+      agent_role: a.role,
+      status: a.status,
+      active_time_minutes: activeTime,
+      idle_time_minutes: idleTime,
+      utilization_percent: pct,
+    };
+  });
+  const summary = {
+    totalAgents: activeAgents.length,
+    totalTasks: activeTasks.length,
+    activeTasks: activeTasks.filter((t) =>
+      ['in_progress', 'running', 'ready'].includes(t.status)
+    ).length,
+    completedTasks: activeTasks.filter((t) => t.status === 'completed').length,
+    failedTasks: activeTasks.filter((t) => t.status === 'failed').length,
+    totalTokens,
+    totalCost: parseFloat(totalCost.toFixed(4)),
+  };
+
+  res.json({
+    burndown,
+    tokenUsage,
+    costDistribution,
+    velocity,
+    utilization,
+    summary,
+  });
 }));
 
 // =============================================================================
@@ -744,6 +1028,72 @@ router.get('/events',  asyncHandler(async (req: Request, res: Response) => {
       totalPages: Math.ceil((count || 0) / limit),
     },
   });
+}));
+
+/**
+ * @route   GET /api/orchestration/events/stream
+ * @desc    Server-sent event stream for orchestration events
+ * @access  Protected
+ */
+router.get('/events/stream', asyncHandler(async (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.write('');
+
+  let lastSent = new Date().toISOString();
+  let isClosed = false;
+
+  const poll = async () => {
+    if (isClosed) return;
+    const { data, error } = await supabase
+      .from('orchestration_events')
+      .select('*')
+      .gt('timestamp', lastSent)
+      .order('timestamp', { ascending: true });
+
+    if (!error && data && data.length > 0) {
+      for (const event of data) {
+        res.write(`data: ${JSON.stringify(event)}\n\n`);
+      }
+      lastSent = toIsoString(data[data.length - 1].timestamp);
+    }
+
+    if (!isClosed) {
+      setTimeout(() => poll().catch(() => { isClosed = true; res.end(); }), 2000);
+    }
+  };
+
+  req.on('close', () => {
+    isClosed = true;
+  });
+
+  poll().catch(() => {
+    isClosed = true;
+    res.end();
+  });
+}));
+
+/**
+ * @route   GET /api/orchestration/runs/:id
+ * @desc    Get a single run by ID
+ * @access  Protected
+ */
+router.get('/runs/:id', asyncHandler(async (req: Request, res: Response) => {
+  const { id } = req.params;
+
+  const { data, error } = await supabase
+    .from('orchestration_runs')
+    .select('*')
+    .eq('id', id)
+    .single();
+
+  if (error || !data) {
+    res.status(404).json({ error: 'Run not found' });
+    return;
+  }
+
+  res.json(data);
 }));
 
 export default router;

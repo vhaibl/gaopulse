@@ -88,7 +88,7 @@ export class MockTaskGeneratorService {
         kind: 'epic',
         status: 'in_progress',
         priority: 10,
-        estimated_duration_minutes: 600,
+        estimated_duration_minutes: 180,
       });
 
       allTasks.push(rootTask);
@@ -185,30 +185,34 @@ export class MockTaskGeneratorService {
           continue;
         }
 
-        // Update upstream tasks' blocks field
-        for (const depId of deps) {
-          const { data: upstreamTask, error: fetchError } = await this.supabase
-            .from('orchestration_tasks')
-            .select('blocks')
-            .eq('id', depId)
-            .single();
+      // Update upstream tasks' blocks field (local + database)
+      for (const depId of deps) {
+        const upstreamTask = tasks.find(t => t.id === depId);
+        if (upstreamTask) {
+          upstreamTask.blocks = [...(upstreamTask.blocks || []), taskId];
+        }
 
-          if (fetchError || !upstreamTask) {
-            console.error(`Error fetching upstream task ${depId}:`, fetchError);
-            continue;
-          }
+        const { data: upstreamDbTask, error: fetchError } = await this.supabase
+          .from('orchestration_tasks')
+          .select('blocks')
+          .eq('id', depId)
+          .single();
 
-          const currentBlocks = (upstreamTask.blocks as string[]) || [];
-          const updatedBlocks = [...currentBlocks, taskId];
+        if (fetchError || !upstreamDbTask) {
+          console.error(`Error fetching upstream task ${depId}:`, fetchError);
+          continue;
+        }
 
-          const { error: blockUpdateError } = await this.supabase
-            .from('orchestration_tasks')
-            .update({ blocks: updatedBlocks })
-            .eq('id', depId);
+        const currentBlocks = (upstreamDbTask.blocks as string[]) || [];
+        const updatedBlocks = [...currentBlocks, taskId];
 
-          if (blockUpdateError) {
-            console.error(`Error updating blocks for task ${depId}:`, blockUpdateError);
-          }
+        const { error: blockUpdateError } = await this.supabase
+          .from('orchestration_tasks')
+          .update({ blocks: updatedBlocks })
+          .eq('id', depId);
+
+        if (blockUpdateError) {
+          console.error(`Error updating blocks for task ${depId}:`, blockUpdateError);
         }
 
         // Update local task object
@@ -216,6 +220,7 @@ export class MockTaskGeneratorService {
         if (task) {
           task.dependencies = deps;
         }
+      }
       }
 
       return tasks;

@@ -569,10 +569,18 @@ See `GAOPULSE_DEVELOPMENT_PLAN.md` for full roadmap and detailed specifications.
 
 - `GAOPULSE_DEVELOPMENT_PLAN.md` - **SOURCE OF TRUTH:** Complete feature roadmap with database schema, all 6 sprints, API specifications
 - `CODEX_DESIGN_GUIDE.md` - Design system specification (color palette, typography, component rules)
-- `docs/plans/2026-07-06-phase1-core-features-implementation-plan.md` - Step-by-step Phase 1 tasks
+- `docs/plans/CONTROL_PANEL_PLAN.md` - **CURRENT FOCUS:** AI Agent Orchestration Control Panel (Phase 4-6)
+- `docs/plans/CONTROL_PANEL_IMPLEMENTATION_PHASES.md` - Detailed 20-day implementation phases
 - `PROJECT_STATUS.md` - Current setup status and next steps
 - `backend/REPOSITORY_API.md` - Repository API documentation
 - `backend/GITCODE_ADAPTER.md` - GitCode API integration details
+
+## Orchestration Dashboard Preferences
+
+When working on the orchestration dashboard (`/orchestration` and `/orchestration/tasks`):
+- **Default to table view** for all list views (agents, tasks, events)
+- Card/grid view is only appropriate when there are very few items
+- When the user mentions many agents or that cards are inconvenient, keep or restore the table view as the default
 
 ## Critical Requirements
 

@@ -1,0 +1,187 @@
+/**
+ * Tasks Page Styles
+ * Main page for task management in orchestration dashboard
+ */
+
+.tasks-page-container {
+  padding: var(--space-6);
+  max-width: 1600px;
+  margin: 0 auto;
+}
+
+.tasks-page-header {
+  margin-bottom: var(--space-6);
+}
+
+.tasks-page-header-content {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.tasks-view-toggle {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.tasks-view-button {
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tasks-view-button:hover {
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+
+.tasks-view-button--active {
+  background: var(--signal);
+  color: white;
+  border-color: var(--signal);
+}
+
+.tasks-view-button--active:hover {
+  background: var(--signal-strong);
+}
+
+.tasks-page-header h1 {
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 var(--space-2) 0;
+  line-height: 1.2;
+}
+
+.tasks-page-subtitle {
+  font-size: 16px;
+  color: var(--text-secondary);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.create-task-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  background: var(--signal);
+  color: white;
+  border: none;
+  border-radius: var(--radius-md);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.create-task-button:hover {
+  background: var(--signal-bright);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(14, 156, 130, 0.3);
+}
+
+.create-task-button:active {
+  transform: translateY(0);
+}
+
+.button-icon {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.error-banner {
+  background: rgba(244, 67, 54, 0.1);
+  border: 1px solid #f44336;
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  color: #d32f2f;
+}
+
+.error-banner strong {
+  font-weight: 600;
+}
+
+/* Pagination Controls */
+.pagination-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+  padding: var(--space-4);
+}
+
+.pagination-button {
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.pagination-button:hover:not(:disabled) {
+  background: var(--signal);
+  color: white;
+  border-color: var(--signal);
+}
+
+.pagination-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pagination-info {
+  font-size: 14px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .tasks-page-container {
+    padding: var(--space-4);
+  }
+
+  .tasks-page-header-content {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tasks-page-header h1 {
+    font-size: 24px;
+  }
+
+  .tasks-page-subtitle {
+    font-size: 14px;
+  }
+
+  .create-task-button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .pagination-controls {
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .pagination-button {
+    width: 100%;
+  }
+}

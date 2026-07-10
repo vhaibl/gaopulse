@@ -206,4 +206,105 @@ export const api = {
       });
     },
   },
+
+  orchestration: {
+    // Agents
+    listAgents: async () => {
+      return fetchApi('/api/orchestration/agents');
+    },
+
+    getAgent: async (id: string) => {
+      return fetchApi(`/api/orchestration/agents/${id}`);
+    },
+
+    spawnAgent: async (data: { role: string; task_id?: string }) => {
+      return fetchApi('/api/orchestration/agents', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    },
+
+    killAgent: async (id: string) => {
+      return fetchApi(`/api/orchestration/agents/${id}`, {
+        method: 'DELETE',
+      });
+    },
+
+    updateHeartbeat: async (id: string) => {
+      return fetchApi(`/api/orchestration/agents/${id}/heartbeat`, {
+        method: 'PATCH',
+      });
+    },
+
+    getAgentRuns: async (agentId: string, limit?: number) => {
+      const params = new URLSearchParams();
+      if (limit) params.append('limit', limit.toString());
+      const queryString = params.toString();
+      return fetchApi(`/api/orchestration/agents/${agentId}/runs${queryString ? `?${queryString}` : ''}`);
+    },
+
+    // Tasks
+    listTasks: async (filters?: { status?: string; role?: string }) => {
+      const params = new URLSearchParams();
+      if (filters?.status) params.append('status', filters.status);
+      if (filters?.role) params.append('role', filters.role);
+      const queryString = params.toString();
+      return fetchApi(`/api/orchestration/tasks${queryString ? `?${queryString}` : ''}`);
+    },
+
+    getTask: async (id: string) => {
+      return fetchApi(`/api/orchestration/tasks/${id}`);
+    },
+
+    createTask: async (data: {
+      title: string;
+      description?: string;
+      kind?: string;
+      priority?: number;
+      parent_id?: string;
+      dependencies?: string[];
+    }) => {
+      return fetchApi('/api/orchestration/tasks', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    },
+
+    updateTask: async (id: string, data: Partial<{
+      title: string;
+      description: string;
+      status: string;
+      priority: number;
+    }>) => {
+      return fetchApi(`/api/orchestration/tasks/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      });
+    },
+
+    deleteTask: async (id: string) => {
+      return fetchApi(`/api/orchestration/tasks/${id}`, {
+        method: 'DELETE',
+      });
+    },
+
+    // Metrics
+    getMetrics: async () => {
+      return fetchApi('/api/orchestration/metrics');
+    },
+
+    getAggregatedMetrics: async (period = '7d') => {
+      return fetchApi(`/api/orchestration/metrics/aggregate?period=${period}`);
+    },
+
+    // Events
+    listEvents: async (filters?: { category?: string; limit?: number; offset?: number }) => {
+      const params = new URLSearchParams();
+      if (filters?.category) params.append('category', filters.category);
+      if (filters?.limit) params.append('limit', filters.limit.toString());
+      if (filters?.offset) params.append('offset', filters.offset.toString());
+      const queryString = params.toString();
+      return fetchApi(`/api/orchestration/events${queryString ? `?${queryString}` : ''}`);
+    },
+  },
 };
