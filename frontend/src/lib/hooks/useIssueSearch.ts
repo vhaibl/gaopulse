@@ -1,6 +1,6 @@
 import { useQuery, UseQueryResult } from '@tanstack/react-query';
 import { Issue } from '@gaopulse/shared';
-import { ApiError } from '../api';
+import { ApiError, handleAuthFailure } from '../api';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/?$/, '') || 'http://localhost:3001';
 
@@ -55,6 +55,11 @@ async function searchIssues(projectId: string, query: string): Promise<IssueSear
   );
 
   if (!response.ok) {
+    // Handle authentication failures (expired/invalid token)
+    if (response.status === 401 || response.status === 403) {
+      handleAuthFailure();
+    }
+
     const errorData = await response.json().catch(() => ({
       error: 'Unknown error',
       message: response.statusText,

@@ -2,6 +2,8 @@ const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 // The public URL already proxies through /api, so strip a trailing /api to avoid double prefixes
 const API_BASE_URL = rawApiUrl.replace(/\/api\/?$/, '');
 
+let isRedirecting = false;
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -10,6 +12,41 @@ export class ApiError extends Error {
   ) {
     super(message);
     this.name = 'ApiError';
+  }
+}
+
+/**
+ * Handle authentication failures by clearing token and redirecting to login
+ * Called when API returns 401 Unauthorized or 403 Forbidden
+ */
+export function handleAuthFailure() {
+  if (isRedirecting) return; // Prevent multiple redirects
+  isRedirecting = true;
+
+  try {
+    // Clear localStorage token
+    localStorage.removeItem('auth_token');
+
+    // Sign out from Supabase (clears session)
+    import('./supabase').then(({ browserClient }) => {
+      try {
+        browserClient.auth.signOut();
+      } catch (e) {
+        // SignOut might fail if already signed out
+        console.warn('Sign out failed:', e);
+      }
+    });
+
+    // Redirect to login page with current path as redirect param
+    const currentPath = window.location.pathname;
+    const loginUrl = new URL('/login', window.location.origin);
+    if (currentPath !== '/login' && currentPath !== '/register') {
+      loginUrl.searchParams.set('redirect', currentPath);
+    }
+    window.location.href = loginUrl.toString();
+  } catch (error) {
+    isRedirecting = false;
+    console.error('Auth failure handling error:', error);
   }
 }
 
@@ -29,6 +66,15 @@ async function fetchApi(
     ...options,
     headers,
   });
+
+  // Handle authentication failures (expired/invalid token)
+  if (response.status === 401 || response.status === 403) {
+    handleAuthFailure();
+    throw new ApiError(
+      'Authentication failed. Redirecting to login...',
+      response.status
+    );
+  }
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({

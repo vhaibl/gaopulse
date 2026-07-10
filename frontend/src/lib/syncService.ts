@@ -27,6 +27,8 @@ interface SyncResult<T> {
   notModified: boolean;
 }
 
+import { handleAuthFailure } from './api';
+
 /**
  * Core sync service with cache-first strategy
  * - Loads from cache instantly
@@ -151,6 +153,12 @@ class CoreSyncService {
     // 304 Not Modified - data hasn't changed
     if (response.status === 304) {
       return { data: null, notModified: true };
+    }
+
+    // Handle authentication failures (expired/invalid token)
+    if (response.status === 401 || response.status === 403) {
+      handleAuthFailure();
+      throw new Error('Authentication failed. Redirecting to login...');
     }
 
     if (!response.ok) {

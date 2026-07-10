@@ -22,6 +22,8 @@ import type {
 // API base URL should not include /api as it's already in NEXT_PUBLIC_API_URL
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
 
+let isRedirecting = false;
+
 export class OrchestrationApiError extends Error {
   constructor(
     message: string,
@@ -30,6 +32,36 @@ export class OrchestrationApiError extends Error {
   ) {
     super(message);
     this.name = 'OrchestrationApiError';
+  }
+}
+
+/**
+ * Handle authentication failures by clearing token and redirecting to login
+ */
+function handleAuthFailure() {
+  if (isRedirecting) return;
+  isRedirecting = true;
+
+  try {
+    localStorage.removeItem('auth_token');
+
+    import('../lib/supabase').then(({ browserClient }) => {
+      try {
+        browserClient.auth.signOut();
+      } catch (e) {
+        console.warn('Sign out failed:', e);
+      }
+    });
+
+    const loginUrl = new URL('/login', window.location.origin);
+    const currentPath = window.location.pathname;
+    if (currentPath !== '/login' && currentPath !== '/register') {
+      loginUrl.searchParams.set('redirect', currentPath);
+    }
+    window.location.href = loginUrl.toString();
+  } catch (error) {
+    isRedirecting = false;
+    console.error('Auth failure handling error:', error);
   }
 }
 
@@ -49,6 +81,14 @@ async function fetchOrchestrationApi(
     ...options,
     headers,
   });
+
+  if (response.status === 401 || response.status === 403) {
+    handleAuthFailure();
+    throw new OrchestrationApiError(
+      'Authentication failed. Redirecting to login...',
+      response.status
+    );
+  }
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({
