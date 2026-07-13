@@ -26,6 +26,9 @@ export default function OrchestrationLayout({ children }: OrchestrationLayoutPro
           <NavLink href="/orchestration/metrics">
             Metrics
           </NavLink>
+          <NavLink href="/orchestration/cost-dashboard">
+            Cost
+          </NavLink>
           <NavLink href="/orchestration/events">
             Events
           </NavLink>
