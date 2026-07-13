@@ -17,6 +17,8 @@ import type {
   CreateTaskRequest,
   UpdateTaskRequest,
   CreateAgentRequest,
+  OrchestrationSetting,
+  SettingsListResponse,
 } from '@gaopulse/shared';
 
 // API base URL should not include /api as it's already in NEXT_PUBLIC_API_URL
@@ -341,6 +343,41 @@ export const orchestrationApi = {
       const query = limit !== undefined ? `?limit=${limit}` : '';
       const json = await fetchOrchestrationApi(`/orchestration/agents/${agentId}/runs${query}`);
       return { runs: Array.isArray(json) ? json : json.data || [] };
+    },
+  },
+
+  /**
+   * Settings Management
+   */
+  settings: {
+    /**
+     * List all orchestration settings
+     */
+    list: async (): Promise<SettingsListResponse> => {
+      const json = await fetchOrchestrationApi('/orchestration/settings');
+      return { data: json.data || [] };
+    },
+
+    /**
+     * Get a specific setting by key
+     * @param key - Setting key
+     */
+    get: async (key: string): Promise<OrchestrationSetting> => {
+      const json = await fetchOrchestrationApi(`/orchestration/settings/${key}`);
+      return json;
+    },
+
+    /**
+     * Update a setting value
+     * @param key - Setting key
+     * @param value - New setting value
+     */
+    update: async (key: string, value: Record<string, any>): Promise<OrchestrationSetting> => {
+      const json = await fetchOrchestrationApi(`/orchestration/settings/${key}`, {
+        method: 'PUT',
+        body: JSON.stringify({ value }),
+      });
+      return json;
     },
   },
 };

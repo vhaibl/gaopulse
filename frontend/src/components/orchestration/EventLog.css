@@ -1,0 +1,258 @@
+.event-log-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+}
+
+/* Scrollable table container */
+.events-scroll {
+  overflow: auto;
+  max-height: 60vh;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.event-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.event-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 1;
+  text-align: left;
+  padding: 0.75rem 1rem;
+  border-bottom: 2px solid var(--border);
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.event-table tbody tr {
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.event-table tbody tr:hover {
+  background: var(--surface-2);
+}
+
+.event-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.event-table tbody td {
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  vertical-align: middle;
+}
+
+/* Column sizing */
+.col-severity {
+  min-width: 110px;
+}
+
+.col-event-type {
+  min-width: 160px;
+}
+
+.col-message {
+  min-width: 300px;
+}
+
+.col-agent {
+  min-width: 100px;
+}
+
+.col-task {
+  min-width: 100px;
+}
+
+.col-timestamp {
+  min-width: 100px;
+  white-space: nowrap;
+}
+
+/* Category badge */
+.event-category-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+
+/* Good = green (diff-add) */
+.event-category-badge--good {
+  background: var(--diff-add-bg);
+  color: var(--diff-add);
+}
+
+/* Bad = red (diff-remove) */
+.event-category-badge--bad {
+  background: var(--diff-remove-bg);
+  color: var(--diff-remove);
+}
+
+/* Warn = amber (accent-amber) */
+.event-category-badge--warn {
+  background: var(--accent-amber-bg);
+  color: var(--accent-amber);
+}
+
+/* Info = blue */
+.event-category-badge--info {
+  background: rgba(59, 130, 246, 0.1);
+  color: #3b82f6;
+}
+
+/* Attention = amber */
+.event-category-badge--attention {
+  background: var(--accent-amber-bg);
+  color: var(--accent-amber);
+}
+
+/* Severity indicators */
+.severity-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.severity-error {
+  color: var(--diff-remove);
+}
+
+.severity-warn {
+  color: var(--accent-amber);
+}
+
+.severity-debug {
+  color: var(--text-muted);
+}
+
+/* Event type text */
+.event-type-text {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+/* Message text */
+.message-text {
+  display: block;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  max-width: 400px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Agent/Task IDs */
+.agent-id,
+.task-id {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.no-value {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+/* Timestamp */
+.timestamp-relative {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+/* Empty state */
+.event-log-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4rem 2rem;
+  background: var(--surface);
+  border: 2px dashed var(--border);
+  border-radius: 8px;
+  text-align: center;
+}
+
+.empty-icon {
+  font-size: 4rem;
+  margin-bottom: 1rem;
+  opacity: 0.5;
+}
+
+.empty-title {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 0.5rem 0;
+}
+
+.empty-message {
+  font-size: 1rem;
+  color: var(--text-secondary);
+  margin: 0;
+  max-width: 500px;
+}
+
+/* Dark mode adjustments */
+[data-theme='dark'] .event-table thead th {
+  background: var(--surface);
+  box-shadow: 0 1px 0 var(--border);
+}
+
+/* Mobile optimizations */
+@media (max-width: 767px) {
+  .events-scroll {
+    max-height: 70vh;
+  }
+
+  .col-agent,
+  .col-task {
+    display: none;
+  }
+
+  .event-table thead th,
+  .event-table tbody td {
+    padding: 0.625rem 0.75rem;
+    font-size: 0.8125rem;
+  }
+
+  .message-text {
+    max-width: 200px;
+  }
+}
+
+/* Tablet optimizations */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .col-task {
+    display: none;
+  }
+
+  .message-text {
+    max-width: 300px;
+  }
+}

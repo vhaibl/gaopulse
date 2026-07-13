@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { Breadcrumbs } from './Breadcrumbs';
+import { ThemeToggle } from './ThemeToggle';
 import './Header.css';
 
 /**
@@ -133,6 +134,7 @@ export function Header() {
           <Breadcrumbs />
         </div>
         <div className="header__right">
+          <ThemeToggle />
           <span className="header__user-email">{userEmail}</span>
           <button
             onClick={handleLogout}
