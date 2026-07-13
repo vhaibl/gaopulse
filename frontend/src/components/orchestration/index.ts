@@ -23,3 +23,12 @@ export { default as TaskDetailModal } from './TaskDetailModal';
 export { default as CreateTaskModal } from './CreateTaskModal';
 
 export { default as SpawnAgentModal } from './SpawnAgentModal';
+
+export { default as SettingsForm } from './SettingsForm';
+export type { SettingsFormProps } from './SettingsForm';
+
+export { default as EventLog } from './EventLog';
+export type { EventLogProps } from './EventLog';
+
+export { default as EventFilter } from './EventFilter';
+export type { EventFilterProps } from './EventFilter';

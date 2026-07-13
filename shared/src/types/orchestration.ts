@@ -614,6 +614,55 @@ export interface CreateEventRequest {
 }
 
 // =============================================================================
+// Settings Types
+// =============================================================================
+
+/**
+ * Setting category for grouping in UI
+ */
+export type SettingsCategory = 'agents' | 'limits' | 'notifications' | 'features' | 'general';
+
+/**
+ * Orchestration system setting (key-value configuration)
+ */
+export interface OrchestrationSetting {
+  /** Unique setting identifier */
+  id: string;
+
+  /** Setting key (unique) */
+  key: string;
+
+  /** Setting value (JSONB) */
+  value: Record<string, any>;
+
+  /** Human-readable description */
+  description: string | null;
+
+  /** Category for UI grouping */
+  category: SettingsCategory;
+
+  /** Creation timestamp */
+  created_at: string;
+
+  /** Last update timestamp */
+  updated_at: string;
+}
+
+/**
+ * Response for listing settings
+ */
+export interface SettingsListResponse {
+  data: OrchestrationSetting[];
+}
+
+/**
+ * Request to update a setting
+ */
+export interface UpdateSettingRequest {
+  value: Record<string, any>;
+}
+
+// =============================================================================
 // Utility Types
 // =============================================================================
 

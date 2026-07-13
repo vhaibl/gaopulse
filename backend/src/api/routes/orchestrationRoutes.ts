@@ -1096,4 +1096,90 @@ router.get('/runs/:id', asyncHandler(async (req: Request, res: Response) => {
   res.json(data);
 }));
 
+// =============================================================================
+// SETTINGS ROUTES
+// =============================================================================
+
+/**
+ * @route   GET /api/orchestration/settings
+ * @desc    List all orchestration settings
+ * @access  Protected
+ */
+router.get('/settings', asyncHandler(async (req: Request, res: Response) => {
+  const { data, error } = await supabase
+    .from('orchestration_settings')
+    .select('*')
+    .order('category', { ascending: true })
+    .order('key', { ascending: true });
+
+  if (error) {
+    res.status(500).json({ error: 'Failed to fetch settings', details: error.message });
+    return;
+  }
+
+  res.json({ data: data || [] });
+}));
+
+/**
+ * @route   GET /api/orchestration/settings/:key
+ * @desc    Get a single setting by key
+ * @access  Protected
+ */
+router.get('/settings/:key', asyncHandler(async (req: Request, res: Response) => {
+  const { key } = req.params;
+
+  const { data, error } = await supabase
+    .from('orchestration_settings')
+    .select('*')
+    .eq('key', key)
+    .single();
+
+  if (error || !data) {
+    res.status(404).json({ error: 'Setting not found' });
+    return;
+  }
+
+  res.json(data);
+}));
+
+/**
+ * @route   PUT /api/orchestration/settings/:key
+ * @desc    Update a setting value
+ * @body    value - New setting value (JSON object)
+ * @access  Protected
+ */
+router.put('/settings/:key', asyncHandler(async (req: Request, res: Response) => {
+  const { key } = req.params;
+  const { value } = req.body;
+
+  if (value === undefined || value === null) {
+    res.status(400).json({ error: 'Value is required' });
+    return;
+  }
+
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    res.status(400).json({ error: 'Value must be a JSON object' });
+    return;
+  }
+
+  const { data, error } = await supabase
+    .from('orchestration_settings')
+    .update({ value })
+    .eq('key', key)
+    .select()
+    .single();
+
+  if (error) {
+    res.status(500).json({ error: 'Failed to update setting', details: error.message });
+    return;
+  }
+
+  if (!data) {
+    res.status(404).json({ error: 'Setting not found' });
+    return;
+  }
+
+  res.json(data);
+}));
+
 export default router;

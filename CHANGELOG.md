@@ -2,7 +2,76 @@
 
 **Date:** 2026-07-10  
 **Task:** Implement AI Agent Orchestration Control Panel for GaoPulse  
-**Status:** ✅ Phase 4 COMPLETED
+**Status:** ✅ Phase 5 & 6 COMPLETED (2026-07-13)
+
+---
+
+## Phase 5 & 6: Events Page & Settings (2026-07-10) 🔄
+
+**Status:** IN PROGRESS
+
+### Summary
+
+Implementing the final two Control Panel pages: Events (audit trail with SSE) and Settings (configuration management).
+
+### Technical Decisions
+
+1. **Events API Response Structure**
+   - Decision: Use existing `orchestrationApi.events.list()` which returns `{ events, total }`
+   - Rationale: Matches backend response shape, no need to add pagination wrapper
+   - Deviation from plan: Original plan expected `{ data, pagination }` — using actual API shape instead
+
+2. **SSE Subscription Pattern**
+   - Decision: Auto-reconnect on connection drop (max 3 attempts, 2s delay)
+   - Rationale: Robustness for long-running sessions without overwhelming server
+   - Implementation: `useEvents` hook manages EventSource lifecycle
+
+3. **Settings Backend**
+   - Decision: New `orchestration_settings` table with RLS (read for authenticated, all for service_role)
+   - Decision: Add routes to existing `orchestrationRoutes.ts` (not separate router)
+   - Default settings: 4 seed values (agent_defaults, rate_limits, notifications, features)
+
+4. **Settings API Client**
+   - Decision: Add `settings` methods to `orchestrationApi` object (extends existing pattern)
+   - Methods: `list()`, `get(key)`, `update(key, value)`
+
+5. **Styling**
+   - Follow existing CSS variable pattern (--bg, --surface, --text-primary, --signal, etc.)
+   - NO purple/indigo colors (enforced by CODEX_DESIGN_GUIDE.md)
+   - Badge colors: good=green(--diff-add), bad=red(--diff-remove), warn=amber(--accent-amber), info=blue
+
+6. **Type Exports**
+   - Added `OrchestrationSetting`, `SettingsCategory`, `SettingsListResponse`, `UpdateSettingRequest` to shared types
+
+### Files Modified/Created
+
+**Shared Types:**
+- `shared/src/types/orchestration.ts` — Added Settings-related types
+
+**Phase 5 (Events):**
+- `frontend/src/hooks/useEvents.ts` — SSE subscription hook
+- `frontend/src/components/orchestration/EventLog.tsx` — Table view component
+- `frontend/src/components/orchestration/EventLog.css` — Styles
+- `frontend/src/components/orchestration/EventFilter.tsx` — Filter controls
+- `frontend/src/components/orchestration/EventFilter.css` — Styles
+- `frontend/src/app/orchestration/events/page.tsx` — Page implementation
+- `frontend/src/app/orchestration/events/events-page.css` — Page styles
+- `frontend/src/components/orchestration/index.ts` — Exports
+
+**Phase 6 (Settings):**
+- `supabase/migrations/025_create_orchestration_settings_table.sql` — Migration
+- `backend/src/api/routes/orchestrationRoutes.ts` — Settings routes (GET/PUT)
+- `frontend/src/lib/orchestration-api.ts` — Settings API methods
+- `frontend/src/hooks/useSettings.ts` — Settings hook
+- `frontend/src/components/orchestration/SettingsForm.tsx` — Form component
+- `frontend/src/components/orchestration/SettingsForm.css` — Styles
+- `frontend/src/app/orchestration/settings/page.tsx` — Page implementation
+- `frontend/src/app/orchestration/settings/settings-page.css` — Page styles
+
+### Known Deviations
+
+- **Coming-soon pages:** Replaced entirely rather than modified in-place
+- **Playwright tests:** Not installed — using Jest + RTL for unit tests, browser verification via manual testing
 
 ---
 
@@ -1327,5 +1396,111 @@ Implemented a task management page at `/orchestration/tasks` with three view mod
 - Phase 5: System Health & Events (event log, health panel, alerts, SSE stream)
 
 ---
+
+
+---
+
+## Phase 5 & 6: Events Page + Settings Page (COMPLETED)
+
+**Date:** 2026-07-13
+**Status:** COMPLETED
+
+### Implementation Summary
+
+Implemented the Events page (`/orchestration/events`) for real-time event monitoring and the Settings page (`/orchestration/settings`) for system configuration management.
+
+#### Events Page (Phase 5)
+
+**Frontend (`frontend/src/app/orchestration/events/`):**
+- Replaced placeholder "Coming Soon" with full event log implementation.
+- **EventLog component** (`frontend/src/components/orchestration/EventLog.tsx` + `EventLog.css`):
+  - Table view with columns: Severity, Event Type, Message, Agent, Timestamp.
+  - Severity badges with icons (good ✓, warn ⚠, bad ✗, info ℹ, attention ❗).
+  - Relative timestamps (e.g., "3d ago").
+  - Clickable rows (prepared for detail expansion).
+- **EventFilter component** (`frontend/src/components/orchestration/EventFilter.tsx` + `EventFilter.css`):
+  - Category dropdown (All, Good, Bad, Warn, Info, Attention).
+  - Agent dropdown (dynamically populated from event data).
+  - Client-side filtering.
+- **useEvents hook** (`frontend/src/hooks/useEvents.ts`):
+  - SSE (Server-Sent Events) subscription with auto-reconnect.
+  - Max 3 reconnection attempts with 2s delay.
+  - Falls back gracefully if EventSource is unavailable.
+  - Maintains a rolling buffer of recent events.
+
+#### Settings Page (Phase 6)
+
+**Database:**
+- Created `orchestration_settings` table (`supabase/migrations/025_create_orchestration_settings_table.sql`):
+  - JSONB value column for flexible key-value configuration.
+  - Category grouping (agents, limits, notifications, features, general).
+  - `updated_at` trigger for automatic timestamp updates.
+  - RLS: service_role full access, authenticated read-only.
+  - Seeded 4 default settings: `agent_defaults`, `rate_limits`, `notifications`, `features`.
+
+**Backend (`backend/src/api/routes/orchestrationRoutes.ts`):**
+- `GET /api/orchestration/settings` — list all settings grouped by category.
+- `GET /api/orchestration/settings/:key` — single setting lookup.
+- `PUT /api/orchestration/settings/:key` — update setting value.
+
+**Frontend (`frontend/src/app/orchestration/settings/`):**
+- Replaced placeholder with full settings management page.
+- **SettingsForm component** (`frontend/src/components/orchestration/SettingsForm.tsx` + `SettingsForm.css`):
+  - Settings grouped by category with expandable sections.
+  - Inline JSON editing with textarea.
+  - Save/Cancel flow with optimistic updates.
+  - Success banner on save.
+- **useSettings hook** (`frontend/src/hooks/useSettings.ts`):
+  - TanStack Query with `useQuery`/`useMutation`.
+  - Auto-invalidation on successful update.
+  - 30-second stale time.
+
+#### API Client (`frontend/src/lib/orchestration-api.ts`):
+- Added `settings.list()`, `settings.get(key)`, `settings.update(key, value)` methods.
+
+#### Technical Decisions
+
+| Decision | Rationale |
+|----------|-----------|
+| SSE for events over WebSocket | Unidirectional server→client, simpler reconnection, no extra dependency |
+| JSONB for setting values | Flexible schema without migration per setting, consistent with PostgreSQL |
+| TanStack Query for settings | Built-in caching, invalidation, mutation state — avoids custom state management |
+| Client-side filtering (Events) | Events buffer is small (~66 entries); avoids extra API calls |
+| No SSE endpoint yet | Backend event emission pipeline deferred to later phase; hook ready for integration |
+
+### Testing & Validation
+
+- **TypeScript:** `tsc --noEmit` passes in both `frontend` and `backend`.
+- **Lint:** `npm run lint` passes in both workspaces.
+- **Jest:** 11/11 tests pass (existing tests unaffected by Phase 5/6 changes).
+- **Database:** Migration `025` applied to `supabase_db_gaopulse` with RLS grants corrected (missing GRANTs added for `service_role` and `authenticated`).
+- **API Verification:**
+  - `GET /api/orchestration/settings` returns 4 settings (HTTP 200).
+  - `PUT /api/orchestration/settings/features` safe write+restore confirmed.
+- **Browser Verification (Playwright):**
+  - Events page renders 66 events, filter controls present, 0 console errors.
+  - Settings page renders 4 groups, edit→save→rollback confirmed, 0 console errors.
+
+### Files Created/Modified
+
+- Created `supabase/migrations/025_create_orchestration_settings_table.sql`
+- Created `frontend/src/components/orchestration/EventLog.tsx` + `EventLog.css`
+- Created `frontend/src/components/orchestration/EventFilter.tsx` + `EventFilter.css`
+- Created `frontend/src/components/orchestration/SettingsForm.tsx` + `SettingsForm.css`
+- Created `frontend/src/hooks/useEvents.ts`
+- Created `frontend/src/hooks/useSettings.ts`
+- Created `frontend/src/app/orchestration/events/events-page.css`
+- Created `frontend/src/app/orchestration/settings/settings-page.css`
+- Updated `frontend/src/app/orchestration/events/page.tsx` (replaced coming-soon)
+- Updated `frontend/src/app/orchestration/settings/page.tsx` (replaced coming-soon)
+- Updated `frontend/src/components/orchestration/index.ts` (added exports)
+- Updated `frontend/src/lib/orchestration-api.ts` (added settings methods)
+- Updated `backend/src/api/routes/orchestrationRoutes.ts` (added settings routes)
+- Updated `shared/src/types/orchestration.ts` (added setting types)
+
+### Next Steps
+
+- Backend SSE endpoint for real-time event streaming
+- Phase 7: LLM Integration & Advanced Automation
 
 **End of Changelog**

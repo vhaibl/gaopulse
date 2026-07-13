@@ -439,7 +439,57 @@ setInterval(() => {
   });
 }, 1000);
 ```
+【请立即保存】
+原兑换码：U277-BEJQ-L9TX-32SF
+BaseURL端点：
+https://api.supxh.xin
+或
+https://api.supxh.xin/v1
+模型：
+glm-4.7
+glm-4.6
+glm-5
+glm-5.1
+glm-5.2
+您的 Key 是：sk-WJ0dJN5XO8pI8zXRvoWjXsoB1ZtRyN6ZsO3tZC2xeY6sISVA
 
+注意事项：
+
+
+IMAGE_PATH="6113c1d783058408ba98c41fa60eebba4fed52d4.jpg"
+
+BASE64_IMAGE=$(base64 -w 0 "$IMAGE_PATH")
+
+curl -v https://api.supxh.xin/v1/messages \
+  -H "x-api-key: sk-WJ0dJN5XO8pI8zXRvoWjXsoB1ZtRyN6ZsO3tZC2xeY6sISVA" \
+  -H "anthropic-version: 2023-06-01" \
+  -H "content-type: application/json" \
+  -d "{
+    \"model\": \"glm-5.2\",
+    \"max_tokens\": 1024,
+    \"messages\": [
+      {
+        \"role\": \"user\",
+        \"content\": [
+          {
+            \"type\": \"image\",
+            \"source\": {
+              \"type\": \"base64\",
+              \"media_type\": \"image/png\",
+              \"data\": \"$BASE64_IMAGE\"
+            }
+          },
+          {
+            \"type\": \"text\",
+            \"text\": \"Опиши подробно, что изображено на картинке\"
+          }
+        ]
+      }
+    ]
+  }"
+
+
+请妥善保存密钥、端点和原兑换码；后续可凭原兑换码直接找回。
 ### 4. Badge System for Status
 **Color coding from arkhive:**
 - `.s-open`, `.s-ready` → Blue
