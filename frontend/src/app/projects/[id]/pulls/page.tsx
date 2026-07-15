@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import Link from 'next/link';
 import { useRepositories } from '@/lib/hooks/useRepositories';
 import { usePullRequests } from '@/lib/hooks/usePullRequests';
 import { useSyncRepository } from '@/lib/hooks/useSyncRepository';
