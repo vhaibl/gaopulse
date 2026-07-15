@@ -60,7 +60,18 @@ async function fetchApi(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<any> {
-  const token = localStorage.getItem('auth_token');
+  // Get token from Supabase session (preferred) or fallback to localStorage
+  let token = localStorage.getItem('auth_token');
+
+  try {
+    const { browserClient } = await import('./supabase');
+    const { data: { session } } = await browserClient.auth.getSession();
+    if (session?.access_token) {
+      token = session.access_token;
+    }
+  } catch (error) {
+    console.warn('Failed to get Supabase session, using localStorage token:', error);
+  }
 
   const headers: HeadersInit = {
     'Content-Type': 'application/json',
