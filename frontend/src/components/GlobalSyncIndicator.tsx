@@ -1,9 +1,28 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { useSyncJobs } from '@/hooks/useSyncJobs';
 
 export default function GlobalSyncIndicator() {
-  const { activeJobs, hasActiveJobs, count } = useSyncJobs();
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  // Check authentication status
+  useEffect(() => {
+    const checkAuth = () => {
+      const token = localStorage.getItem('auth_token');
+      setIsAuthenticated(!!token);
+    };
+
+    checkAuth();
+
+    // Listen for storage changes (login/logout in other tabs)
+    window.addEventListener('storage', checkAuth);
+    return () => window.removeEventListener('storage', checkAuth);
+  }, []);
+
+  const { activeJobs, hasActiveJobs, count } = useSyncJobs({
+    enabled: isAuthenticated,
+  });
 
   if (!hasActiveJobs) return null;
 

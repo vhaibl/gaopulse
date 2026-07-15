@@ -33,15 +33,19 @@ async function fetchActiveJobs(): Promise<SyncJob[]> {
  *
  * Uses Supabase Realtime subscription on the `sync_jobs` table for instant
  * updates, with a 2-second polling fallback for robustness.
+ *
+ * @param options.enabled - Whether to enable the query (default: true)
  */
-export function useSyncJobs() {
+export function useSyncJobs(options?: { enabled?: boolean }) {
   const queryClient = useQueryClient();
+  const enabled = options?.enabled ?? true;
 
   const { data: activeJobs = [], isLoading, error } = useQuery<SyncJob[], Error>({
     queryKey: ['sync', 'active-jobs'],
     queryFn: fetchActiveJobs,
-    refetchInterval: 2000, // Poll every 2s as fallback
-    refetchOnWindowFocus: true,
+    refetchInterval: enabled ? 2000 : false, // Poll every 2s as fallback, disabled if not enabled
+    refetchOnWindowFocus: enabled,
+    enabled, // Disable query when not authenticated
   });
 
   // Subscribe to real-time sync_jobs changes.
@@ -57,6 +61,9 @@ export function useSyncJobs() {
   }
 
   useEffect(() => {
+    // Skip Realtime subscription if disabled
+    if (!enabled) return;
+
     const channel = supabase
       .channel(channelIdRef.current)
       .on(
@@ -75,7 +82,7 @@ export function useSyncJobs() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [queryClient]);
+  }, [queryClient, enabled]);
 
   const count = activeJobs.length;
   const hasActiveJobs = count > 0;
