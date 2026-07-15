@@ -49,7 +49,10 @@ jobs:
       - name: Lint
         run: npm run lint --workspaces
 
-      - name: Build
+      - name: Build shared workspace
+        run: npm run build --workspace=@gaopulse/shared
+
+      - name: Build all workspaces
         run: npm run build
 
       - name: Run tests
