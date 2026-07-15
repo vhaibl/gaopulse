@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/Button';
+import CreateProjectModal from '@/components/CreateProjectModal';
 
 interface Project {
   id: string;
@@ -17,7 +18,7 @@ export default function ProjectsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
-  const [newProject, setNewProject] = useState({ name: '', description: '' });
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
   useEffect(() => {
     checkAuth();
@@ -58,17 +59,14 @@ export default function ProjectsPage() {
     }
   };
 
-  const handleCreateProject = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newProject.name.trim()) return;
-
+  const handleCreateProject = async (name: string, description: string) => {
     try {
       const { supabase } = await import('@/lib/supabase');
       const { data, error } = await supabase
         .from('projects')
         .insert([{
-          name: newProject.name,
-          description: newProject.description,
+          name,
+          description,
           owner_id: user.id
         }])
         .select()
@@ -77,10 +75,9 @@ export default function ProjectsPage() {
       if (error) throw error;
 
       setProjects([data, ...projects]);
-      setNewProject({ name: '', description: '' });
     } catch (error: any) {
       console.error('Failed to create project:', error);
-      alert('Failed to create project: ' + error.message);
+      throw error;
     }
   };
 
@@ -110,7 +107,7 @@ export default function ProjectsPage() {
               Manage your GitHub and GitCode repositories
             </p>
           </div>
-          <Button variant="primary" onClick={handleCreateProject}>
+          <Button variant="primary" onClick={() => setIsModalOpen(true)}>
             New Project
           </Button>
         </div>
@@ -121,7 +118,7 @@ export default function ProjectsPage() {
             <p className="text-lg mb-4" style={{ color: 'var(--text-secondary)' }}>
               No projects yet
             </p>
-            <Button variant="primary" onClick={handleCreateProject}>
+            <Button variant="primary" onClick={() => setIsModalOpen(true)}>
               Create your first project
             </Button>
           </div>
@@ -152,6 +149,12 @@ export default function ProjectsPage() {
           </div>
         )}
       </main>
+
+      <CreateProjectModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onSubmit={handleCreateProject}
+      />
     </div>
   );
 }
