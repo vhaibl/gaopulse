@@ -107,7 +107,7 @@ export function getAnonClient(): SupabaseClient {
  * @returns SupabaseClient authenticated as the user
  */
 export function getUserClient(token: string): SupabaseClient {
-  return createClient(supabaseUrl!, supabaseAnonKey!, {
+  const client = createClient(supabaseUrl!, supabaseAnonKey!, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -118,5 +118,7 @@ export function getUserClient(token: string): SupabaseClient {
       },
     },
   });
+
+  return client;
 }
 

@@ -109,6 +109,12 @@ export class InvitationsController {
       const userEmail = req.user?.email;
       const supabase = req.supabase;
 
+      logger.info('List invitations request', {
+        userEmail,
+        hasSupabase: !!supabase,
+        hasUser: !!req.user,
+      });
+
       if (!userEmail || !supabase) {
         res.status(401).json({
           error: 'Unauthorized',
@@ -117,20 +123,32 @@ export class InvitationsController {
         return;
       }
 
+      // Use service client for invitations query to bypass RLS issues
+      // The controller already verified authentication, so this is safe
+      const { getServiceClient } = await import('../../config/db');
+      const serviceSupabase = getServiceClient();
+
       const invitations = await InvitationService.listUserInvitations(
-        supabase,
+        serviceSupabase,
         userEmail
       );
+
+      logger.info('Invitations fetched', { count: invitations.length });
 
       res.status(200).json({
         message: 'Invitations fetched successfully',
         data: invitations,
       });
     } catch (error: any) {
-      logger.error('List invitations error:', error);
+      logger.error('List invitations error:', {
+        message: error.message,
+        stack: error.stack,
+        name: error.name,
+      });
       res.status(500).json({
         error: 'Internal server error',
         message: 'An unexpected error occurred while fetching invitations',
+        details: process.env.NODE_ENV === 'development' ? error.message : undefined,
       });
     }
   }

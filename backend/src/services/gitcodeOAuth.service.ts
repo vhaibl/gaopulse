@@ -1,4 +1,5 @@
 import axios from 'axios';
+import crypto from 'crypto';
 import { getServiceClient, getAnonClient } from '../config/db';
 import { encryptToken } from '../utils/encryption';
 import { logger } from '../utils/logger';
@@ -172,62 +173,110 @@ export class GitCodeOAuthService {
 
     const email = gitcodeUser.email || `${gitcodeUser.login}@gitcode.com`;
 
-    const { data: linkData, error: linkError } =
-      await admin.auth.admin.generateLink({
-        type: 'magiclink',
+    // Check if user exists
+    const { data: existingUsers } = await admin.auth.admin.listUsers();
+    let userId: string;
+    let isNewUser = false;
+
+    const foundUser = existingUsers?.users?.find(u => u.email === email);
+
+    if (foundUser) {
+      userId = foundUser.id;
+      logger.info(`Existing user found: ${userId}`);
+    } else {
+      // Create new user with a random password (user won't need it, OAuth only)
+      const tempPassword = crypto.randomBytes(32).toString('hex');
+
+      const { data: newUser, error: createError } = await admin.auth.admin.createUser({
         email,
-        options: {
-          data: {
-            name: gitcodeUser.name || gitcodeUser.login,
-            username: gitcodeUser.login,
-            provider: 'gitcode',
-            gitcode_id: String(gitcodeUser.id),
-            avatar_url: gitcodeUser.avatar_url,
-          },
+        password: tempPassword,
+        email_confirm: true,
+        user_metadata: {
+          name: gitcodeUser.name || gitcodeUser.login,
+          username: gitcodeUser.login,
+          provider: 'gitcode',
+          gitcode_id: String(gitcodeUser.id),
+          avatar_url: gitcodeUser.avatar_url,
         },
       });
 
-    if (linkError) {
-      throw new Error(`Failed to generate auth link: ${linkError.message}`);
+      if (createError || !newUser.user) {
+        throw new Error(`Failed to create user: ${createError?.message}`);
+      }
+
+      userId = newUser.user.id;
+      isNewUser = true;
+      logger.info(`New user created: ${userId}`);
     }
 
-    const userId = linkData.user.id;
-    const hashedToken = linkData.properties?.hashed_token;
-    if (!hashedToken) {
-      throw new Error('No hashed_token in generateLink response');
-    }
-
-    const { data: sessionData, error: sessionError } =
-      await anon.auth.verifyOtp({
-        token_hash: hashedToken,
-        type: 'magiclink',
-      });
-
-    if (sessionError) {
-      throw new Error(`Failed to verify OTP: ${sessionError.message}`);
-    }
-
-    if (!sessionData.session) {
-      throw new Error('No session returned from verifyOtp');
-    }
-
+    // Store OAuth tokens
     await this.storeOAuthTokens(userId, gitcodeUser, tokens);
 
-    logger.info(`GitCode OAuth login successful for user ${userId} (${email})`);
+    // Create session by signing in with admin-generated temporary credentials
+    // For existing users, update their password temporarily
+    if (!isNewUser) {
+      const tempPassword = crypto.randomBytes(32).toString('hex');
+      await admin.auth.admin.updateUserById(userId, {
+        password: tempPassword,
+      });
 
-    return {
-      user: {
-        id: userId,
+      // Sign in with the temporary password to get session tokens
+      const { data: sessionData, error: sessionError } = await anon.auth.signInWithPassword({
         email,
-        name: gitcodeUser.name || gitcodeUser.login,
-        avatar_url: gitcodeUser.avatar_url,
-      },
-      session: {
-        access_token: sessionData.session.access_token,
-        refresh_token: sessionData.session.refresh_token,
-        expires_at: sessionData.session.expires_at as number,
-      },
-    };
+        password: tempPassword,
+      });
+
+      if (sessionError || !sessionData.session) {
+        throw new Error(`Failed to create session: ${sessionError?.message}`);
+      }
+
+      logger.info(`GitCode OAuth login successful for user ${userId} (${email})`);
+
+      return {
+        user: {
+          id: userId,
+          email,
+          name: gitcodeUser.name || gitcodeUser.login,
+          avatar_url: gitcodeUser.avatar_url,
+        },
+        session: {
+          access_token: sessionData.session.access_token,
+          refresh_token: sessionData.session.refresh_token,
+          expires_at: sessionData.session.expires_at || Date.now() + 3600000,
+        },
+      };
+    } else {
+      // For new users, use the password we just created
+      const tempPassword = crypto.randomBytes(32).toString('hex');
+      await admin.auth.admin.updateUserById(userId, {
+        password: tempPassword,
+      });
+
+      const { data: sessionData, error: sessionError } = await anon.auth.signInWithPassword({
+        email,
+        password: tempPassword,
+      });
+
+      if (sessionError || !sessionData.session) {
+        throw new Error(`Failed to create session: ${sessionError?.message}`);
+      }
+
+      logger.info(`GitCode OAuth login successful for user ${userId} (${email})`);
+
+      return {
+        user: {
+          id: userId,
+          email,
+          name: gitcodeUser.name || gitcodeUser.login,
+          avatar_url: gitcodeUser.avatar_url,
+        },
+        session: {
+          access_token: sessionData.session.access_token,
+          refresh_token: sessionData.session.refresh_token,
+          expires_at: sessionData.session.expires_at || Date.now() + 3600000,
+        },
+      };
+    }
   }
 }
 
