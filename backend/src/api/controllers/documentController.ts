@@ -299,7 +299,7 @@ export class DocumentController {
           .insert({
             document_id: document.id,
             version_number: 1,
-            content: data.content,
+            content: data.content || '',
             created_by: userId,
           })
           .select('id, document_id, version_number, created_by, created_at')
@@ -359,7 +359,7 @@ export class DocumentController {
         .insert({
           document_id: document.id,
           version_number: 1,
-          content: data.content,
+          content: data.content || '',
           created_by: userId,
         })
         .select('id, document_id, version_number, created_by, created_at')
