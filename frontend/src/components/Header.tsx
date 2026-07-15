@@ -3,7 +3,9 @@
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { Breadcrumbs } from './Breadcrumbs';
 import { ThemeToggle } from './ThemeToggle';
 import './Header.css';
@@ -26,6 +28,24 @@ export function Header() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [sessionError, setSessionError] = useState<string | null>(null);
+
+  // Fetch invitations count
+  const { data: invitationsData } = useQuery({
+    queryKey: ['invitations'],
+    queryFn: async () => {
+      try {
+        const response = await api.invitations.listMine();
+        return response.data || [];
+      } catch (error) {
+        return [];
+      }
+    },
+    enabled: !!userEmail, // Only fetch if user is logged in
+    refetchInterval: 60000, // Refetch every minute
+    refetchOnWindowFocus: true,
+  });
+
+  const invitationsCount = invitationsData?.length || 0;
 
   useEffect(() => {
     let mounted = true;
@@ -128,6 +148,30 @@ export function Header() {
             className={`header__nav-link ${pathname.startsWith('/orchestration') ? 'header__nav-link--active' : ''}`}
           >
             Orchestration
+          </Link>
+          <Link
+            href="/invitations"
+            className={`header__nav-link ${pathname.startsWith('/invitations') ? 'header__nav-link--active' : ''}`}
+            style={{ position: 'relative' }}
+          >
+            Invitations
+            {invitationsCount > 0 && (
+              <span style={{
+                position: 'absolute',
+                top: '-4px',
+                right: '-8px',
+                background: 'var(--signal)',
+                color: '#fff',
+                fontSize: '0.625rem',
+                fontWeight: 700,
+                padding: '0.125rem 0.375rem',
+                borderRadius: '10px',
+                minWidth: '16px',
+                textAlign: 'center',
+              }}>
+                {invitationsCount}
+              </span>
+            )}
           </Link>
         </nav>
         <div className="header__breadcrumbs">
