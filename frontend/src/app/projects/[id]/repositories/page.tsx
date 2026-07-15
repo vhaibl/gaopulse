@@ -44,30 +44,26 @@ export default function RepositoriesPage() {
   };
 
   return (
-    <div
-      className="min-h-screen p-8"
-      style={{ background: 'var(--bg)' }}
-    >
-      <div className="max-w-4xl mx-auto">
-        <div className="flex justify-between items-center mb-8">
-          <div>
-            <h1
-              className="text-3xl font-bold mb-2"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              Repositories
-            </h1>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-              Manage GitHub and GitCode repositories for this project
-            </p>
-          </div>
-
-          {!showForm && (
-            <Button variant="primary" onClick={() => setShowForm(true)}>
-              Add repository
-            </Button>
-          )}
+    <div className="max-w-4xl mx-auto">
+      <div className="flex justify-between items-center mb-8">
+        <div>
+          <h1
+            className="text-3xl font-bold mb-2"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            Repositories
+          </h1>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
+            Manage GitHub and GitCode repositories for this project
+          </p>
         </div>
+
+        {!showForm && (
+          <Button variant="primary" onClick={() => setShowForm(true)}>
+            Add repository
+          </Button>
+        )}
+      </div>
 
         {error && (
           <div
@@ -120,6 +116,5 @@ export default function RepositoriesPage() {
           />
         )}
       </div>
-    </div>
   );
 }

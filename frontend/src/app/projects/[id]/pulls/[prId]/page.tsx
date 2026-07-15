@@ -130,7 +130,7 @@ export default function PullRequestDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center" style={{ background: 'var(--bg)' }}>
+      <div className="flex items-center justify-center" style={{ minHeight: '60vh' }}>
         <div className="text-center">
           <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-current border-r-transparent" />
           <p className="mt-4" style={{ color: 'var(--text-secondary)' }}>Loading pull request...</p>
@@ -141,30 +141,24 @@ export default function PullRequestDetailPage() {
 
   if (error || !pr) {
     return (
-      <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="p-4 rounded-md" style={{ background: 'var(--error-bg)', color: 'var(--error)' }}>
-            {error || 'Pull request not found'}
-          </div>
-          <Link href={`/projects/${projectId}/pulls`} className="mt-4 inline-block text-sm hover:underline" style={{ color: 'var(--signal)' }}>
-            ← Back to pull requests
-          </Link>
+      <div className="max-w-4xl mx-auto">
+        <div className="p-4 rounded-md" style={{ background: 'var(--error-bg)', color: 'var(--error)' }}>
+          {error || 'Pull request not found'}
         </div>
+        <Link href={`/projects/${projectId}/pulls`} className="mt-4 inline-block text-sm hover:underline" style={{ color: 'var(--signal)' }}>
+          ← Back to pull requests
+        </Link>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
-      <header className="border-b" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <Link href={`/projects/${projectId}/pulls`} className="text-sm hover:underline" style={{ color: 'var(--signal)' }}>
-            ← Back to pull requests
-          </Link>
-        </div>
-      </header>
-
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="max-w-4xl mx-auto">
+      <div className="mb-4">
+        <Link href={`/projects/${projectId}/pulls`} className="text-sm hover:underline" style={{ color: 'var(--signal)' }}>
+          ← Back to pull requests
+        </Link>
+      </div>
         {/* PR Header */}
         <div className="mb-6">
           <div className="flex items-center gap-2 mb-2">
@@ -324,7 +318,6 @@ export default function PullRequestDetailPage() {
             </button>
           </form>
         </div>
-      </main>
     </div>
   );
 }

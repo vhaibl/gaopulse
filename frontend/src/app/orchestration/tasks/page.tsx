@@ -1,17 +1,50 @@
 'use client';
 
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
+import { AnimatePresence } from 'framer-motion';
 import TaskList from '@/components/orchestration/TaskList';
 import TaskListSkeleton from '@/components/orchestration/TaskListSkeleton';
-import TaskDetailModal from '@/components/orchestration/TaskDetailModal';
-import CreateTaskModal from '@/components/orchestration/CreateTaskModal';
 import TaskTreeView from '@/components/orchestration/TaskTreeView';
-import DependencyGraph from '@/components/orchestration/DependencyGraph';
+
+// DependencyGraph uses D3 — only loaded when graph view is selected.
+const DependencyGraph = dynamic(
+  () => import('@/components/orchestration/DependencyGraph').then((m) => m.default),
+  {
+    loading: () => <div className="loading-state large"><div className="spinner" /><p>Loading graph…</p></div>,
+    ssr: false,
+  }
+);
 import { useTasks, TasksFilters } from '@/hooks/useTasks';
 import { useAgentSubscription } from '@/hooks/useAgentSubscription';
 import type { TaskStatus, TaskKind } from '@gaopulse/shared';
 import type { TaskFilters as TaskListFilters } from '@/components/orchestration/TaskList';
 import './tasks-page.css';
+
+// Code-split heavy modals and Mermaid-dependent graph view (only loaded when opened/viewed).
+const TaskDetailModal = dynamic(
+  () => import('@/components/orchestration/TaskDetailModal').then((m) => m.default),
+  {
+    loading: () => (
+      <div className="modal-backdrop">
+        <div className="modal-loading"><div className="spinner" /></div>
+      </div>
+    ),
+    ssr: false,
+  }
+);
+
+const CreateTaskModal = dynamic(
+  () => import('@/components/orchestration/CreateTaskModal').then((m) => m.default),
+  {
+    loading: () => (
+      <div className="modal-backdrop">
+        <div className="modal-loading"><div className="spinner" /></div>
+      </div>
+    ),
+    ssr: false,
+  }
+);
 
 type ViewMode = 'list' | 'tree' | 'graph';
 
@@ -165,20 +198,28 @@ export default function TasksPage() {
         </>
       )}
 
-      <TaskDetailModal
-        isOpen={isDetailModalOpen}
-        onClose={() => {
-          setIsDetailModalOpen(false);
-          setSelectedTaskId(null);
-        }}
-        taskId={selectedTaskId}
-      />
+      <AnimatePresence>
+        {isDetailModalOpen && (
+          <TaskDetailModal
+            isOpen={isDetailModalOpen}
+            onClose={() => {
+              setIsDetailModalOpen(false);
+              setSelectedTaskId(null);
+            }}
+            taskId={selectedTaskId}
+          />
+        )}
+      </AnimatePresence>
 
-      <CreateTaskModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        onSuccess={handleCreateSuccess}
-      />
+      <AnimatePresence>
+        {isCreateModalOpen && (
+          <CreateTaskModal
+            isOpen={isCreateModalOpen}
+            onClose={() => setIsCreateModalOpen(false)}
+            onSuccess={handleCreateSuccess}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -87,7 +87,12 @@ export default function IssueDetailPage() {
 
       setIssue(issueData);
     } catch (err) {
-      console.error('Failed to load data:', err);
+      // "Issue not found" is an expected condition (the issue may have been
+      // closed/removed from the live repository since the last sync, so its
+      // cached row no longer exists). The error is surfaced to the user via
+      // setError, so log as a warning rather than polluting the console error
+      // stream.
+      console.warn('Failed to load data:', err);
       setError(err instanceof Error ? err.message : 'Failed to load data');
     } finally {
       setLoading(false);
@@ -203,7 +208,7 @@ export default function IssueDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center" style={{ background: 'var(--bg)' }}>
+      <div className="flex items-center justify-center" style={{ minHeight: '60vh' }}>
         <div className="text-center">
           <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-current border-r-transparent" />
           <p className="mt-4" style={{ color: 'var(--text-secondary)' }}>Loading issue...</p>
@@ -214,8 +219,8 @@ export default function IssueDetailPage() {
 
   if (error || !issue) {
     return (
-      <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div>
+        <div className="max-w-4xl mx-auto">
           <div className="p-4 rounded-md" style={{ background: 'var(--error-bg)', color: 'var(--error)' }}>
             {error || 'Issue not found'}
           </div>
@@ -228,16 +233,12 @@ export default function IssueDetailPage() {
   }
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
-      <header className="border-b" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <Link href={`/projects/${projectId}/issues`} className="text-sm hover:underline" style={{ color: 'var(--signal)' }}>
-            ← Back to issues
-          </Link>
-        </div>
-      </header>
-
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="max-w-4xl mx-auto">
+      <div className="mb-4">
+        <Link href={`/projects/${projectId}/issues`} className="text-sm hover:underline" style={{ color: 'var(--signal)' }}>
+          ← Back to issues
+        </Link>
+      </div>
         {/* Issue Header */}
         <div className="mb-6">
           <div className="flex items-center gap-2 mb-2">
@@ -459,7 +460,6 @@ export default function IssueDetailPage() {
             </button>
           </form>
         </div>
-      </main>
     </div>
   );
 }

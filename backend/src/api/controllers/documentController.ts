@@ -1405,6 +1405,187 @@ export class DocumentController {
       });
     }
   }
+
+  /**
+   * Save draft (auto-save without creating version)
+   * PATCH /api/documents/:id/draft
+   */
+  async saveDraft(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      const supabase = req.supabase;
+      const { id } = req.params;
+      const { content, draft_updated_at } = req.body;
+
+      if (!userId || !supabase) {
+        res.status(401).json({
+          error: 'Unauthorized',
+          message: 'User authentication required',
+        });
+        return;
+      }
+
+      if (!id) {
+        res.status(400).json({
+          error: 'Bad request',
+          message: 'Document ID is required',
+        });
+        return;
+      }
+
+      if (!content && content !== '') {
+        res.status(400).json({
+          error: 'Bad request',
+          message: 'Content is required',
+        });
+        return;
+      }
+
+      // Get document and check permissions
+      const { data: document, error: docError } = await supabase
+        .from('documents')
+        .select('id, project_id, draft_updated_at')
+        .eq('id', id)
+        .single();
+
+      if (docError || !document) {
+        res.status(404).json({
+          error: 'Not found',
+          message: 'Document not found',
+        });
+        return;
+      }
+
+      const canEdit = await canEditProject(supabase, userId, document.project_id);
+      if (!canEdit) {
+        logger.warn(`User ${userId} attempted to save draft for document ${id} without edit rights`);
+        res.status(403).json({
+          error: 'Forbidden',
+          message: 'You do not have permission to edit this document',
+        });
+        return;
+      }
+
+      // Optimistic locking: check if draft_updated_at matches
+      if (draft_updated_at && document.draft_updated_at) {
+        const clientTime = new Date(draft_updated_at).getTime();
+        const serverTime = new Date(document.draft_updated_at).getTime();
+
+        if (clientTime !== serverTime) {
+          res.status(409).json({
+            error: 'Draft conflict',
+            message: 'Draft has been updated by another user',
+            current_draft_updated_at: document.draft_updated_at,
+          });
+          return;
+        }
+      }
+
+      // Update draft
+      const { data: updated, error: updateError } = await supabase
+        .from('documents')
+        .update({
+          current_draft: content,
+          draft_updated_at: new Date().toISOString(),
+          draft_updated_by: userId,
+        })
+        .eq('id', id)
+        .select('draft_updated_at')
+        .single();
+
+      if (updateError || !updated) {
+        logger.error('Failed to save draft:', updateError);
+        res.status(500).json({
+          error: 'Internal server error',
+          message: 'Failed to save draft',
+        });
+        return;
+      }
+
+      logger.info(`Draft saved: document ${id} by user ${userId}`);
+
+      res.status(200).json({
+        success: true,
+        draft_updated_at: updated.draft_updated_at,
+      });
+    } catch (error) {
+      logger.error('Save draft error:', error);
+      res.status(500).json({
+        error: 'Internal server error',
+        message: 'An unexpected error occurred while saving draft',
+      });
+    }
+  }
+
+  /**
+   * Get current draft
+   * GET /api/documents/:id/draft
+   */
+  async getDraft(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      const supabase = req.supabase;
+      const { id } = req.params;
+
+      if (!userId || !supabase) {
+        res.status(401).json({
+          error: 'Unauthorized',
+          message: 'User authentication required',
+        });
+        return;
+      }
+
+      if (!id) {
+        res.status(400).json({
+          error: 'Bad request',
+          message: 'Document ID is required',
+        });
+        return;
+      }
+
+      const { data: document, error: docError } = await supabase
+        .from('documents')
+        .select('id, project_id, current_draft, draft_updated_at, draft_updated_by')
+        .eq('id', id)
+        .single();
+
+      if (docError || !document) {
+        res.status(404).json({
+          error: 'Not found',
+          message: 'Document not found',
+        });
+        return;
+      }
+
+      const canAccess = await canAccessProject(supabase, userId, document.project_id);
+      if (!canAccess) {
+        res.status(403).json({
+          error: 'Forbidden',
+          message: 'You do not have permission to view this document',
+        });
+        return;
+      }
+
+      // If no draft exists, return content from latest version
+      let content = document.current_draft;
+      if (!content) {
+        const latestVersion = await getLatestVersion(supabase, document.id);
+        content = latestVersion?.content || '';
+      }
+
+      res.status(200).json({
+        content,
+        draft_updated_at: document.draft_updated_at,
+        draft_updated_by: document.draft_updated_by,
+      });
+    } catch (error) {
+      logger.error('Get draft error:', error);
+      res.status(500).json({
+        error: 'Internal server error',
+        message: 'An unexpected error occurred while fetching draft',
+      });
+    }
+  }
 }
 
 export const documentController = new DocumentController();

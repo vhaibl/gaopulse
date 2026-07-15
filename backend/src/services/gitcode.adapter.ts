@@ -26,6 +26,7 @@ export interface GitCodePaginationOptions {
 export interface GitCodeIssue {
   id: number;
   number: string; // GitCode uses number (string) for issues, not iid
+  iid?: string | number; // Some GitCode API responses (e.g. search) use iid instead
   title: string;
   state: 'opened' | 'open' | 'closed';
   description: string | null;
@@ -40,12 +41,12 @@ export interface GitCodeIssue {
     id: number;
     avatar_url: string;
   };
-  labels: Array<{
+  labels?: Array<{
     id: number;
     name: string;
     color: string;
   }> | Array<string>; // Can be either object or string array
-  assignees: Array<{
+  assignees?: Array<{
     username?: string;
     login?: string;
     id: number | string;
@@ -63,7 +64,7 @@ export interface GitCodeMergeRequest {
   title: string;
   state: 'opened' | 'closed' | 'merged';
   description: string | null;
-  user: {
+  user?: {
     login: string;
     id: number | string;
     avatar_url: string;
@@ -75,12 +76,12 @@ export interface GitCodeMergeRequest {
   };
   source_branch: string;
   target_branch: string;
-  labels: Array<{
+  labels?: Array<{
     id: number;
     name: string;
     color: string;
   }> | Array<string>; // Can be either object or string array
-  assignees: Array<{
+  assignees?: Array<{
     username?: string;
     login?: string;
     id: number | string;
@@ -281,12 +282,25 @@ export class GitCodeAdapter {
     const params = this.buildSearchParams(owner, repo, query, options);
 
     try {
-      const response = await this.client.get<GitCodeIssue[]>(
+      const response = await this.client.get<any>(
         '/search/issues',
         { params }
       );
 
-      return this.formatResponse(response);
+      // GitCode /search/issues may return a bare array [...] or an envelope
+      // like { items: [...] } / { data: [...] }. Normalize to a bare array.
+      let issues: GitCodeIssue[];
+      if (Array.isArray(response.data)) {
+        issues = response.data;
+      } else if (response.data && Array.isArray((response.data as any).items)) {
+        issues = (response.data as any).items;
+      } else if (response.data && Array.isArray((response.data as any).data)) {
+        issues = (response.data as any).data;
+      } else {
+        issues = [];
+      }
+
+      return this.formatResponse<GitCodeIssue[]>({ ...response, data: issues });
     } catch (error) {
       logger.error('Failed to search issues', {
         owner,

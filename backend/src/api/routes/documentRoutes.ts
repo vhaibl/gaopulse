@@ -160,4 +160,26 @@ router.delete(
   documentController.deleteComment.bind(documentController)
 );
 
+/**
+ * @route   PATCH /api/documents/:id/draft
+ * @desc    Save draft without creating a version (auto-save)
+ * @access  Protected (owner/editor)
+ */
+router.patch(
+  '/documents/:id/draft',
+  authenticateToken,
+  documentController.saveDraft.bind(documentController)
+);
+
+/**
+ * @route   GET /api/documents/:id/draft
+ * @desc    Get current draft content
+ * @access  Protected
+ */
+router.get(
+  '/documents/:id/draft',
+  authenticateToken,
+  documentController.getDraft.bind(documentController)
+);
+
 export default router;

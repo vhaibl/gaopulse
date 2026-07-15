@@ -12,11 +12,11 @@ Parent plan: `CONTROL_PANEL_PLAN.md`
 **Goal:** Foundation with working mock agents
 
 #### Day 1: Database Setup
-- [x] ~~Write migration SQL~~ (DONE: `024_create_agent_orchestration_tables.sql`)
-- [ ] Apply migration: `cd /home/b200701036/gaopulse && supabase db reset`
-- [ ] Verify tables in Supabase Studio (http://localhost:54323)
-- [ ] Check RLS policies are enabled
-- [ ] Test: insert sample agent via SQL
+- [x] ~~Write migration SQL~~ (DONE: migrations `023`-`025` — `orchestration_jobs`, `orchestration_agents`/`tasks`/`runs`/`events`/`metrics`, `orchestration_settings`)
+- [x] Apply migration (tables in active use by AgentSimulatorService, seed script, and orchestration API)
+- [ ] Verify tables in Supabase Studio (http://localhost:54323) — not documented as done
+- [ ] Check RLS policies are enabled — not documented as done
+- [ ] Test: insert sample agent via SQL — not documented as done
 
 #### Days 1-2: Agent Simulator Service
 **File:** `backend/src/services/agentSimulator.service.ts`
@@ -113,11 +113,15 @@ GET    /api/orchestration/agents/:id/runs  // Agent run history
 - [ ] Integration tests for all endpoints
 - [ ] Manual test: spawn agent → verify heartbeat → kill agent
 
+**Audit notes:**
+- [x] AgentSimulatorService, MockTaskGeneratorService, WorkRegistryService, OrchestrationReconcilerService, seed script, and the planned API endpoints are implemented (with additional system/status, metrics/summary, task subtasks/dependencies, settings CRUD, and execute dispatch endpoints).
+- [x] Route duplication RESOLVED (2026-07-14): `agentRoutes.ts` + `agentMonitor.service.ts` deleted; `orchestrationRoutes.ts` is the single canonical source of truth.
+
 **Phase 1 Exit Criteria:**
-- ✅ All 5 tables populated with seed data
-- ✅ At least 1 mock agent running with heartbeat
-- ✅ All API endpoints returning 200 OK
-- ✅ Tests passing (npm test)
+- [x] All 5 tables populated with seed data
+- [x] At least 1 mock agent running with heartbeat
+- [x] All API endpoints returning 200 OK
+- [ ] Tests passing (npm test)
 
 ---
 
@@ -164,7 +168,8 @@ interface AgentCardProps {
 
 **AgentGrid features:**
 - CSS Grid layout (2-4 columns, responsive)
-- Filter controls: by status, by role
+- Filter controls: by status
+- [ ] Filter controls: by role
 - Sort controls: by activity, by cost, by tokens
 - Empty state (when no agents)
 - Loading skeleton
@@ -211,7 +216,8 @@ useEffect(() => {
 - Metrics cards: tokens, cost, tasks completed, tasks failed
 - Run history list (past 10 runs, clickable)
 - Live stdout tail (if currently running)
-- Action buttons: Kill, Pause, Resume
+- Action buttons: Kill
+- [ ] Pause, Resume (disabled as "Coming Soon")
 
 **Testing:**
 - [ ] Component tests with React Testing Library
@@ -222,11 +228,14 @@ useEffect(() => {
 - [ ] Test: sort agents by cost
 
 **Phase 2 Exit Criteria:**
-- ✅ Agent grid renders with seed data
-- ✅ Real-time updates work (change DB → UI updates instantly)
-- ✅ Spawn agent modal creates new agent
-- ✅ Agent detail modal shows full info
-- ✅ All tests passing
+- [x] Agent grid renders with seed data
+- [x] Real-time updates work (change DB → UI updates instantly)
+- [x] Spawn agent modal creates new agent
+- [x] Agent detail modal shows full info
+- [x] AgentTable provides a table view
+- [ ] Role filtering is implemented
+- [ ] Pause and resume actions work
+- [ ] All tests passing
 
 ---
 
@@ -336,6 +345,7 @@ function DependencyGraph({ tasks }: { tasks: Task[] }) {
 - Timeline: created → started → completed
 - Progress bar (0-100%)
 - Action buttons: Edit, Delete, Reassign
+- [ ] Drag-and-drop task reassignment between agents
 
 **Testing:**
 - [ ] Component tests for tree view
@@ -347,11 +357,13 @@ function DependencyGraph({ tasks }: { tasks: Task[] }) {
 - [ ] Test: search tasks by title
 
 **Phase 3 Exit Criteria:**
-- ✅ Task tree renders with expand/collapse
-- ✅ D3 dependency graph renders correctly
-- ✅ Create task modal works
-- ✅ Task detail panel shows full info
-- ✅ All tests passing
+- [x] Task tree renders with expand/collapse
+- [x] D3 dependency graph renders correctly
+- [x] Create task modal works
+- [x] Task detail modal shows full info (implemented as a modal rather than the planned side panel)
+- [x] List/tree/graph view switching and TaskList, TaskListSkeleton, and SubtasksTree are implemented
+- [ ] Drag-and-drop task reassignment between agents
+- [ ] All tests passing
 
 ---
 
@@ -514,11 +526,13 @@ async getAggregatedMetrics(req, res) {
 - [ ] Test: chart export (PNG/SVG)
 
 **Phase 4 Exit Criteria:**
-- ✅ All 6 charts render correctly
-- ✅ Charts use Recharts library
-- ✅ Metrics API returns correct data
-- ✅ Charts update with live data
-- ✅ All tests passing
+- [x] All 6 charts render correctly
+- [x] Charts use Recharts library
+- [x] Metrics API returns correct data
+- [x] Charts update with live data
+- [x] ChartContainer, dedicated cost dashboard, useMetrics, and the 24h/7d/30d selector are implemented
+- [ ] Chart export (PNG/SVG)
+- [ ] All tests passing
 
 ---
 
@@ -668,12 +682,20 @@ function useEventStream() {
 - [ ] Test: SSE connection handles reconnect
 
 **Phase 5 Exit Criteria:**
-- ✅ Event log with real-time updates
-- ✅ System health panel with status indicator
-- ✅ Alert banner for critical events
-- ✅ Workflow visualizer with Mermaid
-- ✅ SSE event streaming working
-- ✅ All tests passing
+- [x] Event log is implemented with polling-based updates
+- [x] System health panel with status indicator
+- [x] Alert banner for critical events
+- [x] Workflow visualizer with Mermaid
+- [ ] True SSE event streaming with reconnect handling
+- [ ] Expandable event rows that show metadata
+- [ ] Full-text event search
+- [ ] Pagination controls in the events UI
+- [ ] All tests passing
+
+**Audit notes:**
+- [x] EventLog (virtualized with `react-window`), EventFilter (category + agent), SystemHealthPanel, AlertBanner, WorkflowVisualizerPanel, events/settings pages, and the `useEvents`, `useSystemStatus`, `useCriticalEvents`, and `useSettings` hooks are implemented.
+- [ ] `events/stream` polls every 2 seconds rather than using true SSE; no dedicated `useEventStream.ts` hook or SSE reconnect logic exists.
+- [ ] The events API accepts `page`/`limit`, but the events page has no page-navigation controls.
 
 ---
 
@@ -681,10 +703,10 @@ function useEventStream() {
 **Goal:** Production-ready quality, comprehensive testing
 
 #### Day 17: Animations & Responsive Design
-- [ ] Install Framer Motion: `npm install framer-motion`
+- [x] Framer Motion is used for modal `AnimatePresence` transitions
 - [ ] Add page transitions (`AnimatePresence` wrapper)
 - [ ] Add status change transitions (color fade, scale)
-- [ ] Add loading skeletons (`react-loading-skeleton`)
+- [x] Add loading skeletons (`AgentGridSkeleton`, `TaskListSkeleton`, chart skeletons)
 - [ ] Test responsive design:
   - Mobile: single-column, collapsible sidebar
   - Tablet: 2-column grid
@@ -694,8 +716,8 @@ function useEventStream() {
 #### Day 18: Performance & Dark Mode
 - [ ] Add React.memo to expensive components (AgentCard, TaskTreeNode)
 - [ ] Add useMemo for derived data (filtered tasks, aggregated metrics)
-- [ ] Virtualize long lists (`react-window` for event log)
-- [ ] Code splitting (React.lazy for modals, charts)
+- [x] Virtualize long lists (`react-window` for event log)
+- [x] Code splitting (dynamic imports for modals, DependencyGraph, and charts)
 - [ ] Add dark mode toggle button in header
 - [ ] Apply dark mode to Recharts (theme prop)
 - [ ] Test dark mode in all panels
@@ -739,14 +761,16 @@ function useEventStream() {
   - Target: <500ms p95 response time
 
 **Phase 6 Exit Criteria:**
-- ✅ Polished UI with animations
-- ✅ Responsive design (mobile, tablet, desktop)
-- ✅ Dark mode working
-- ✅ 80%+ test coverage
-- ✅ All E2E tests passing
-- ✅ Lighthouse score 90+
-- ✅ Complete documentation
-- ✅ Demo video recorded
+- [x] Loading skeletons are implemented
+- [x] Code-splitting/dynamic imports are implemented
+- [x] Event log virtualization is implemented
+- [ ] Page-level animations and responsive design verified
+- [ ] Dark mode working
+- [ ] 80%+ test coverage
+- [ ] All E2E tests passing
+- [ ] Lighthouse score 90+
+- [ ] Complete documentation
+- [ ] Demo video recorded
 
 ---
 

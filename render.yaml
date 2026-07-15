@@ -1,0 +1,95 @@
+services:
+  - type: web
+    name: gaopulse-frontend
+    runtime: node
+    plan: starter
+    buildCommand: npm install && npm run build:frontend
+    startCommand: npm run start --workspace=frontend
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_API_URL
+        scope: build
+        value: ${RENDER_EXTERNAL_URL}/api
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        scope: build
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        scope: build
+        sync: false
+    staticPublishPath: frontend/.next/static
+    healthCheckPath: /
+    autoDeploy: true
+    disk:
+      name: frontend-logs
+      mountPath: /var/log
+      sizeGB: 1
+    preDeployCommand: npm run build:frontend
+
+  - type: web
+    name: gaopulse-backend
+    runtime: node
+    plan: starter
+    buildCommand: npm install && npm run build:backend
+    startCommand: npm start --workspace=backend
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3001
+      - key: LOG_LEVEL
+        value: info
+      - key: FRONTEND_URL
+        value: ${RENDER_EXTERNAL_URL}
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+    healthCheckPath: /health
+    healthCheckInterval: 30
+    healthCheckTimeout: 5
+    autoDeploy: true
+    disk:
+      name: backend-cache
+      mountPath: /data
+      sizeGB: 5
+    maxInstances: 3
+    minInstances: 1
+
+  - type: pserv
+    name: gaopulse-postgres
+    runtime: postgresql
+    plan: starter
+    ipAllowList:
+      - source: 0.0.0.0/0
+        description: Allow all (restrict in production)
+    envVars:
+      - key: POSTGRES_DB
+        value: gaopulse
+      - key: POSTGRES_USER
+        value: postgres
+      - key: POSTGRES_PASSWORD
+        sync: false
+    disk:
+      name: postgres-data
+      mountPath: /var/lib/postgresql/data
+      sizeGB: 10
+
+  - type: pserv
+    name: gaopulse-redis
+    runtime: redis
+    plan: starter
+    disk:
+      name: redis-data
+      mountPath: /data
+      sizeGB: 1

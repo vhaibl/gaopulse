@@ -1,12 +1,50 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { AlertBanner } from '@/components/orchestration';
+import { browserClient as supabase } from '@/lib/supabase';
 import './orchestration.css';
 
 interface OrchestrationLayoutProps {
   children: React.ReactNode;
+}
+
+function AuthGuard({ children }: { children: React.ReactNode }) {
+  const [isAuthed, setIsAuthed] = useState(false);
+  const router = useRouter();
+
+  useEffect(() => {
+    let cancelled = false;
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (cancelled) return;
+      if (!session) {
+        const loginUrl = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
+        router.push(loginUrl);
+      } else {
+        setIsAuthed(true);
+      }
+    }).catch(() => {
+      if (!cancelled) {
+        router.push('/login');
+      }
+    });
+
+    return () => { cancelled = true; };
+  }, [router]);
+
+  // Show nothing while checking auth — prevents flash of unprotected content
+  if (!isAuthed) {
+    return (
+      <div className="auth-loading">
+        <div className="auth-loading-spinner" />
+      </div>
+    );
+  }
+
+  return <>{children}</>;
 }
 
 export default function OrchestrationLayout({ children }: OrchestrationLayoutProps) {
@@ -23,6 +61,9 @@ export default function OrchestrationLayout({ children }: OrchestrationLayoutPro
           <NavLink href="/orchestration/tasks">
             Tasks
           </NavLink>
+          <NavLink href="/orchestration/sync-jobs">
+            Sync Jobs
+          </NavLink>
           <NavLink href="/orchestration/metrics">
             Metrics
           </NavLink>
@@ -38,7 +79,10 @@ export default function OrchestrationLayout({ children }: OrchestrationLayoutPro
         </nav>
       </aside>
       <main className="orchestration-main">
-        {children}
+        <AuthGuard>
+          <AlertBanner />
+          {children}
+        </AuthGuard>
       </main>
     </div>
   );

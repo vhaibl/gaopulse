@@ -1,0 +1,50 @@
+{
+  "$schema": "https://railway.app/railway.schema.json",
+  "build": {
+    "builder": "NIXPACKS",
+    "buildCommand": "npm install && npm run build:backend",
+    "nixpacksPythonVersion": "3.11",
+    "nodeVersion": "20"
+  },
+  "deploy": {
+    "startCommand": "npm start --workspace=backend",
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 10,
+    "restartPolicyMaxRetryDuration": 600,
+    "healthcheckPath": "/health",
+    "healthcheckTimeout": 300,
+    "healthcheckInterval": 30,
+    "memoryLimit": "512MB",
+    "cpuLimit": "0.5"
+  },
+  "environments": {
+    "production": {
+      "variables": {
+        "NODE_ENV": "production",
+        "PORT": "${{PORT}}",
+        "LOG_LEVEL": "info"
+      }
+    },
+    "staging": {
+      "variables": {
+        "NODE_ENV": "staging",
+        "PORT": "${{PORT}}",
+        "LOG_LEVEL": "debug"
+      }
+    }
+  },
+  "plugins": [
+    {
+      "source": "https://github.com/railwayapp/railway-plugins/releases/tag/v0.1.0",
+      "config": {
+        "name": "postgres"
+      }
+    },
+    {
+      "source": "https://github.com/railwayapp/railway-plugins/releases/tag/v0.1.0",
+      "config": {
+        "name": "redis"
+      }
+    }
+  ]
+}

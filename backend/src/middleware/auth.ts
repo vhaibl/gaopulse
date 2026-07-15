@@ -24,7 +24,12 @@ export const authenticateToken = async (
 ): Promise<void> => {
   try {
     const authHeader = req.headers.authorization;
-    const token = authHeader && authHeader.split(' ')[1]; // Bearer TOKEN
+    // Token from Authorization header (preferred) or ?token= query param (fallback for
+    // EventSource/SSE streams, which cannot set custom headers). The fallback is necessary
+    // because the orchestration events stream is consumed via EventSource on the frontend.
+    const token =
+      (authHeader && authHeader.split(' ')[1]) || // Bearer TOKEN
+      (typeof req.query.token === 'string' ? req.query.token : undefined);
 
     if (!token) {
       res.status(401).json({

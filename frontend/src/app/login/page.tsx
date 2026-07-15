@@ -96,6 +96,12 @@ export default function LoginPage() {
     }
   };
 
+  const handleGitCodeLogin = () => {
+    const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const baseUrl = rawApiUrl.replace(/\/api\/?$/, '');
+    window.location.href = `${baseUrl}/api/auth/oauth/gitcode/start`;
+  };
+
   return (
     <div style={{ padding: '0 var(--space-5)' }}>
       <section
@@ -210,6 +216,16 @@ export default function LoginPage() {
             </span>
           </div>
         </div>
+
+        <button
+          className="btn-primary"
+          type="button"
+          onClick={handleGitCodeLogin}
+          disabled={isLoading}
+          style={{ width: '100%', marginBottom: 'var(--space-3)' }}
+        >
+          Sign in with GitCode
+        </button>
 
         <button
           className="btn-primary"

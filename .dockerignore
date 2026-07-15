@@ -1,0 +1,96 @@
+# Git files
+.git
+.gitignore
+.gitattributes
+
+# Dependencies
+node_modules
+npm-debug.log
+yarn-debug.log
+yarn-error.log
+package-lock.json
+
+# Build artifacts
+dist
+build
+.next
+out
+*.tsbuildinfo
+
+# Environment files (never include in image)
+.env
+.env.local
+.env.*.local
+.env.production
+.env.production.local
+
+# IDE and editor files
+.vscode
+.idea
+.editorconfig
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Testing
+coverage
+.nyc_output
+*.lcov
+jest.config.js
+cypress
+__tests__
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+# Optional npm cache directory
+.npm
+.eslintcache
+.turbo
+
+# Temporary files
+tmp
+temp
+*.tmp
+.cache
+
+# Docker files (not needed in image)
+Dockerfile
+docker-compose.yml
+docker-compose.*.yml
+.dockerignore
+
+# Documentation and repo files
+README.md
+CHANGELOG.md
+*.md
+docs
+DEPLOYMENT.md
+GAOPULSE_DEVELOPMENT_PLAN.md
+PROJECT_STATUS.md
+CLAUDE.md
+
+# CI/CD and configuration
+.github
+.gitlab-ci.yml
+.circleci
+.travis.yml
+.drone.yml
+terraform
+
+# Version control
+.hg
+.svn
+
+# Others
+LICENSE
+.editorconfig
+opencode.json
+.railwayignore

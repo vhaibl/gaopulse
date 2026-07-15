@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
+import { AnimatePresence } from 'framer-motion';
 import { useQueryClient } from '@tanstack/react-query';
 import AgentTable from '@/components/orchestration/AgentTable';
 import AgentGrid from '@/components/orchestration/AgentGrid';
 import AgentGridSkeleton from '@/components/orchestration/AgentGridSkeleton';
-import SpawnAgentModal from '@/components/orchestration/SpawnAgentModal';
-import AgentDetailModal from '@/components/orchestration/AgentDetailModal';
+import { SystemHealthPanel } from '@/components/orchestration/SystemHealthPanel';
 import { useAgentSubscription } from '@/hooks/useAgentSubscription';
 import { useMetrics } from '@/hooks/useMetrics';
 import {
@@ -18,6 +19,31 @@ import {
   AgentUtilizationChart,
 } from '@/components/orchestration/charts';
 import './dashboard.css';
+
+// Code-split heavy modals (only loaded when opened).
+const SpawnAgentModal = dynamic(
+  () => import('@/components/orchestration/SpawnAgentModal').then((m) => m.default),
+  {
+    loading: () => (
+      <div className="modal-backdrop">
+        <div className="modal-loading"><div className="spinner" /></div>
+      </div>
+    ),
+    ssr: false,
+  }
+);
+
+const AgentDetailModal = dynamic(
+  () => import('@/components/orchestration/AgentDetailModal').then((m) => m.default),
+  {
+    loading: () => (
+      <div className="modal-backdrop">
+        <div className="modal-loading"><div className="spinner" /></div>
+      </div>
+    ),
+    ssr: false,
+  }
+);
 
 export default function OrchestrationDashboard() {
   const queryClient = useQueryClient();
@@ -126,6 +152,8 @@ export default function OrchestrationDashboard() {
         </div>
       )}
 
+      <SystemHealthPanel />
+
       <section className="kpi-grid" aria-label="Key metrics">
         <KPICard
           title="Total Agents"
@@ -215,21 +243,29 @@ export default function OrchestrationDashboard() {
         />
       </section>
 
-      <SpawnAgentModal
-        isOpen={isSpawnModalOpen}
-        onClose={() => setIsSpawnModalOpen(false)}
-        onSuccess={handleSpawnSuccess}
-      />
+      <AnimatePresence>
+        {isSpawnModalOpen && (
+          <SpawnAgentModal
+            isOpen={isSpawnModalOpen}
+            onClose={() => setIsSpawnModalOpen(false)}
+            onSuccess={handleSpawnSuccess}
+          />
+        )}
+      </AnimatePresence>
 
-      <AgentDetailModal
-        isOpen={isDetailModalOpen}
-        onClose={() => {
-          setIsDetailModalOpen(false);
-          setSelectedAgentId(null);
-        }}
-        agentId={selectedAgentId}
-        onKill={handleKillAgent}
-      />
+      <AnimatePresence>
+        {isDetailModalOpen && (
+          <AgentDetailModal
+            isOpen={isDetailModalOpen}
+            onClose={() => {
+              setIsDetailModalOpen(false);
+              setSelectedAgentId(null);
+            }}
+            agentId={selectedAgentId}
+            onKill={handleKillAgent}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -251,7 +251,7 @@ export class SyncController {
       }
 
       // Validate syncType
-      const validSyncTypes = ['issues', 'prs', 'full'];
+      const validSyncTypes = ['issues', 'pull_requests', 'full'];
       const type = syncType || 'full'; // Default to 'full' if not provided
 
       if (!validSyncTypes.includes(type)) {
@@ -348,7 +348,7 @@ export class SyncController {
             repository.repo_name,
             repository.provider as 'github' | 'gitcode'
           );
-        } else if (type === 'prs') {
+        } else if (type === 'pull_requests') {
           result = await issueCacheService.syncPullRequests(
             id,
             repository.owner_name,
@@ -374,6 +374,7 @@ export class SyncController {
         logger.info(`Repository sync completed: ${id}`, { result });
 
         res.status(200).json({
+          success: true,
           message: 'Synchronization completed successfully',
           sync_type: type,
           result,
@@ -387,11 +388,34 @@ export class SyncController {
           status: syncError.response?.status,
         });
 
-        // Check for rate limit errors
-        if (syncError.message?.includes('rate limit') || syncError.status === 429) {
-          res.status(429).json({
-            error: 'Rate limit exceeded',
-            message: 'API rate limit exceeded. Please try again later.',
+        // Provider auth/quota errors (401/403/429) are expected runtime
+        // conditions (expired/invalid token, insufficient scope, rate limit),
+        // not server errors. Return 200 with success:false so the browser does
+        // not log a "Failed to load resource" console error; the frontend
+        // inspects `success` and surfaces a friendly warning instead.
+        const providerStatus =
+          syncError?.response?.status || syncError?.status;
+        if (
+          providerStatus === 401 ||
+          providerStatus === 403 ||
+          providerStatus === 429 ||
+          syncError.message?.includes('rate limit')
+        ) {
+          const message =
+            providerStatus === 401
+              ? 'Repository token is invalid or expired'
+              : providerStatus === 403
+                ? 'Repository token does not have access to this repository'
+                : 'Provider rate limit exceeded. Please try again later.';
+          res.status(200).json({
+            success: false,
+            error:
+              providerStatus === 429 || syncError.message?.includes('rate limit')
+                ? 'rate_limit'
+                : 'provider_auth_error',
+            message,
+            provider_status: providerStatus || null,
+            repository_id: id,
           });
           return;
         }
@@ -532,7 +556,7 @@ export class SyncController {
       // Build sync options
       const options: any = {};
       if (syncType) {
-        const validSyncTypes = ['issues', 'prs', 'full'];
+        const validSyncTypes = ['issues', 'pull_requests', 'full'];
         if (!validSyncTypes.includes(syncType)) {
           res.status(400).json({
             error: 'Bad request',

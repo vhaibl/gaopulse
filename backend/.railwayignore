@@ -1,0 +1,16 @@
+# Railway ignore file - exclude from deployment
+node_modules/
+*.log
+.env
+.env.local
+.env.*.local
+dist/
+coverage/
+.cache/
+cache.db
+cache.db-journal
+*.test.ts
+*.spec.ts
+__tests__/
+*.md
+!README.md

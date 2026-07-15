@@ -19,6 +19,7 @@ import type {
   CreateAgentRequest,
   OrchestrationSetting,
   SettingsListResponse,
+  SystemStatusResponse,
 } from '@gaopulse/shared';
 
 // API base URL should not include /api as it's already in NEXT_PUBLIC_API_URL
@@ -378,6 +379,18 @@ export const orchestrationApi = {
         body: JSON.stringify({ value }),
       });
       return json;
+    },
+  },
+
+  /**
+   * System Health
+   */
+  system: {
+    /**
+     * Get overall system status (agents, errors, rate limits)
+     */
+    status: async (): Promise<SystemStatusResponse> => {
+      return fetchOrchestrationApi('/orchestration/system/status');
     },
   },
 };

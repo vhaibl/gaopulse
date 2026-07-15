@@ -87,17 +87,16 @@ export default function DocumentVersionsPage() {
     isLoadingPanel || panelError !== null || diff !== null || viewedVersion !== null;
 
   return (
-    <div className="min-h-screen p-8" style={{ background: 'var(--bg)' }}>
-      <div className="max-w-7xl mx-auto">
-        <div className="mb-4">
-          <Link
-            href={`/projects/${projectId}/documents/${documentId}`}
-            className="text-sm hover:underline"
-            style={{ color: 'var(--signal)' }}
-          >
-            ← Back to document
-          </Link>
-        </div>
+    <div className="max-w-7xl mx-auto">
+      <div className="mb-4">
+        <Link
+          href={`/projects/${projectId}/documents/${documentId}`}
+          className="text-sm hover:underline"
+          style={{ color: 'var(--signal)' }}
+        >
+          ← Back to document
+        </Link>
+      </div>
 
         <div className="mb-8">
           <h1
@@ -233,6 +232,5 @@ export default function DocumentVersionsPage() {
           )}
         </div>
       </div>
-    </div>
   );
 }

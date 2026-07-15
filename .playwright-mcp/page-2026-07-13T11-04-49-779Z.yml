@@ -1,0 +1,21 @@
+- generic [active] [ref=f6e1]:
+  - banner [ref=f6e2]:
+    - generic [ref=f6e3]: Loading...
+  - generic [ref=f6e4]:
+    - generic [ref=f6e5]:
+      - generic [ref=f6e6]: 稿
+      - paragraph [ref=f6e7]: gǎo is Chinese for "draft" — a document not yet alive. GaoPulse gives it a pulse, carrying it from rough draft to ready-to-ship.
+    - generic [ref=f6e8]:
+      - heading "Sign in to GaoPulse" [level=1] [ref=f6e9]
+      - paragraph [ref=f6e10]: Enter your email and password to continue
+      - generic [ref=f6e11]:
+        - textbox "you@example.com" [ref=f6e12]
+        - textbox "Enter your password" [ref=f6e13]
+        - button "Sign in" [ref=f6e14] [cursor=pointer]
+      - generic [ref=f6e15]: or
+      - button "Continue as Demo User" [ref=f6e20] [cursor=pointer]
+    - paragraph [ref=f6e21]:
+      - text: Don't have an account?
+      - link "Register" [ref=f6e22] [cursor=pointer]:
+        - /url: /register
+  - button "Open Next.js Dev Tools" [ref=f6e28] [cursor=pointer]

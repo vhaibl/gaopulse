@@ -356,48 +356,94 @@ interface AgentSimulator {
 
 ## Development Phases
 
-### Phase 1: Database & Mock Infrastructure (Week 1)
-- [ ] Create database migrations for new tables
-- [ ] Implement agent simulator service
-- [ ] Implement mock task generator
-- [ ] Create seed data for demonstration
-- [ ] Write API endpoints for CRUD operations
+**Status summary (per code audit, 2026-07-14):** Phases 1-5 are largely implemented, each with a small number of specific gaps noted below (missing tests, a handful of deferred UI/UX niceties, one architectural duplication). Phase 6 (Polish & Testing) is mostly **not** done and is the weakest phase — test coverage in particular is effectively zero. Phase 7 (Future LLM Integration, see `CLAUDE.md`) remains explicitly out of scope for v1 by design — this is intentional, not a gap.
 
-### Phase 2: Agent Monitor Dashboard (Week 2)
-- [ ] Build agent card component
-- [ ] Implement agent grid layout
-- [ ] Add real-time status updates
-- [ ] Create agent spawn/kill controls
-- [ ] Add agent detail modal
+### Phase 1: Database & Mock Infrastructure (Week 1) — DONE (except tests; route duplication resolved 2026-07-14)
+- [x] Create database migrations for new tables (migrations 023-025: `orchestration_jobs`, `orchestration_agents`/`tasks`/`runs`/`events`/`metrics`, `orchestration_settings`)
+- [x] Implement agent simulator service (`AgentSimulatorService`)
+- [x] Implement mock task generator (`MockTaskGeneratorService`)
+- [x] Create seed data for demonstration (seed script)
+- [x] Write API endpoints for CRUD operations — all planned endpoints implemented, plus extras: `system/status`, `metrics/summary`, `tasks/subtasks`, `tasks/dependencies`, settings CRUD, `execute/:taskId` dispatch
+- [x] Also implemented (not originally planned): `WorkRegistryService`, `OrchestrationReconcilerService`
 
-### Phase 3: Task Management View (Week 2)
-- [ ] Build task tree component
-- [ ] Implement task dependency visualization
-- [ ] Create task creation/editing forms
-- [ ] Add task assignment controls
-- [ ] Implement task filtering and search
+**Gaps:**
+- No unit tests for `AgentSimulatorService` or `MockTaskGeneratorService`; no integration tests for endpoints.
+- Migration verification (RLS check, sample data insert) not documented as done.
+- Duplication RESOLVED (2026-07-14): `agentRoutes.ts` + `agentMonitor.service.ts` deleted; `orchestrationRoutes.ts` is the single canonical source of truth.
 
-### Phase 4: Metrics & Charts (Week 3)
-- [ ] Integrate charts library (Recharts/Victory)
-- [ ] Implement burndown chart
-- [ ] Build token usage visualization
-- [ ] Create agent activity timeline
-- [ ] Add metrics aggregation service
+### Phase 2: Agent Monitor Dashboard (Week 2) — DONE (except role filter, pause/resume, tests)
+- [x] Build agent card component (`AgentCard`)
+- [x] Implement agent grid layout (`layout.tsx`, `page.tsx`, `AgentGrid`, `AgentGridSkeleton`)
+- [x] Add real-time status updates (`useAgentSubscription` hook)
+- [x] Create agent spawn/kill controls (`SpawnAgentModal`)
+- [x] Add agent detail modal (`AgentDetailModal`)
+- [x] Also implemented (not originally planned): `AgentTable` (table view)
 
-### Phase 5: System Health & Events (Week 3)
-- [ ] Build event log component
-- [ ] Implement real-time event streaming
-- [ ] Create system health indicators
-- [ ] Add error tracking and alerts
-- [ ] Implement rate limit monitoring
+**Gaps:**
+- `AgentTable` filters only by status, not by role as originally planned.
+- Pause/Resume buttons in `AgentDetailModal` are disabled ("Coming Soon").
+- No Playwright E2E tests (spawn agent, real-time updates, offline detection) and no component tests.
 
-### Phase 6: Polish & Testing (Week 4)
-- [ ] Add animations and transitions
-- [ ] Implement responsive design
-- [ ] Write unit tests for components
-- [ ] Write E2E tests with Playwright
-- [ ] Performance optimization
-- [ ] Documentation
+### Phase 3: Task Management View (Week 2) — DONE (except drag-and-drop, tests)
+- [x] Build task tree component (`TaskTreeView`)
+- [x] Implement task dependency visualization (`DependencyGraph` — D3 force simulation with zoom/pan/drag/tooltips/legend)
+- [x] Create task creation/editing forms (`CreateTaskModal`)
+- [x] Add task assignment controls (`TaskDetailModal` — implemented as a modal rather than the originally planned side panel; cosmetic difference only)
+- [x] Implement task views (`tasks/page.tsx` with list/tree/graph view switching)
+- [x] Also implemented (not originally planned): `TaskList`, `TaskListSkeleton`, `SubtasksTree`
+
+**Gaps:**
+- Drag-and-drop task reassignment between agents (mentioned in the original plan) is NOT implemented.
+- No D3/component snapshot tests, no Playwright E2E tests.
+
+### Phase 4: Metrics & Charts (Week 3) — DONE (except chart export, tests)
+- [x] Integrate charts library (Recharts)
+- [x] Implement burndown chart (`BurndownChart`)
+- [x] Build token usage visualization (`TokenUsageChart`)
+- [x] Create agent activity timeline (`AgentActivityTimeline`)
+- [x] Add metrics aggregation service (`useMetrics` hook)
+- [x] Also implemented (not originally planned): `CostDistributionChart`, `TaskVelocityChart`, `AgentUtilizationChart`, `KPICard`, `ChartContainer`, dedicated `cost-dashboard/page.tsx`, time-range selector (24h/7d/30d)
+
+**Gaps:**
+- Chart export to PNG/SVG is not implemented.
+- No dedicated chart tests (unit/snapshot/E2E).
+
+### Phase 5: System Health & Events (Week 3) — DONE (except true SSE, expandable rows, full-text search, pagination UI)
+- [x] Build event log component (`EventLog`, virtualized via react-window)
+- [x] Implement real-time event streaming (polling-based, see gap below)
+- [x] Create system health indicators (`SystemHealthPanel`)
+- [x] Add error tracking and alerts (`AlertBanner`)
+- [x] Implement rate limit monitoring (`settings/page.tsx`, `useSettings`)
+- [x] Also implemented (not originally planned): `EventFilter` (category + agent), `WorkflowVisualizerPanel` (Mermaid.js), `useEvents`, `useSystemStatus`, `useCriticalEvents` hooks
+
+**Gaps:**
+- The `events/stream` endpoint is polling-based (2s interval), not true Server-Sent Events as originally planned; no dedicated `useEventStream.ts` hook exists, and there is no SSE reconnect logic.
+- `EventLog` rows are not expandable to show metadata as planned.
+- Full-text search across events is not implemented (filtering is category/agent only).
+- The events list API supports pagination (`page`/`limit` params) but the `events/page.tsx` UI has no page-navigation controls.
+
+### Phase 6: Polish & Testing (Week 4) — MOSTLY NOT DONE (weakest phase)
+- [ ] Add animations and transitions — framer-motion is used only for modal `AnimatePresence` transitions, not page-level transitions
+- [x] Loading skeletons implemented (`AgentGridSkeleton`, `TaskListSkeleton`, chart skeletons)
+- [x] Code-splitting via dynamic imports for modals/`DependencyGraph`/charts implemented
+- [x] Virtualization implemented (react-window in `EventLog`)
+- [ ] Implement responsive design — unverified
+- [ ] Write unit tests for components — not done
+- [ ] Write E2E tests with Playwright — not done
+- [ ] Performance optimization — `React.memo` usage is minimal; no measured performance optimization pass
+- [ ] Documentation — no OpenAPI/Swagger spec written; no demo video produced
+
+**Gaps (large):**
+- No dark mode toggle wired up, despite a `ThemeToggle` component existing.
+- `React.memo` usage is minimal; no measured performance optimization pass.
+- Responsive/mobile-first design is unverified.
+- Test coverage target (80%+) is essentially unmet — effectively 0 tests exist for orchestration features (no unit, integration, or E2E tests found anywhere in the orchestration code).
+- TypeScript strict-mode/lint cleanup unverified.
+- No OpenAPI/Swagger spec written.
+- No demo video produced.
+
+### Phase 7: Future LLM Integration — OUT OF SCOPE FOR v1 (by design, not a gap)
+Architecture-planning-only, as documented in `CLAUDE.md`. Nothing is implemented, and nothing is expected to be implemented in v1. This should not be tracked as missing work.
 
 ---
 
@@ -439,57 +485,7 @@ setInterval(() => {
   });
 }, 1000);
 ```
-【请立即保存】
-原兑换码：U277-BEJQ-L9TX-32SF
-BaseURL端点：
-https://api.supxh.xin
-或
-https://api.supxh.xin/v1
-模型：
-glm-4.7
-glm-4.6
-glm-5
-glm-5.1
-glm-5.2
-您的 Key 是：sk-WJ0dJN5XO8pI8zXRvoWjXsoB1ZtRyN6ZsO3tZC2xeY6sISVA
 
-注意事项：
-
-
-IMAGE_PATH="6113c1d783058408ba98c41fa60eebba4fed52d4.jpg"
-
-BASE64_IMAGE=$(base64 -w 0 "$IMAGE_PATH")
-
-curl -v https://api.supxh.xin/v1/messages \
-  -H "x-api-key: sk-WJ0dJN5XO8pI8zXRvoWjXsoB1ZtRyN6ZsO3tZC2xeY6sISVA" \
-  -H "anthropic-version: 2023-06-01" \
-  -H "content-type: application/json" \
-  -d "{
-    \"model\": \"glm-5.2\",
-    \"max_tokens\": 1024,
-    \"messages\": [
-      {
-        \"role\": \"user\",
-        \"content\": [
-          {
-            \"type\": \"image\",
-            \"source\": {
-              \"type\": \"base64\",
-              \"media_type\": \"image/png\",
-              \"data\": \"$BASE64_IMAGE\"
-            }
-          },
-          {
-            \"type\": \"text\",
-            \"text\": \"Опиши подробно, что изображено на картинке\"
-          }
-        ]
-      }
-    ]
-  }"
-
-
-请妥善保存密钥、端点和原兑换码；后续可凭原兑换码直接找回。
 ### 4. Badge System for Status
 **Color coding from arkhive:**
 - `.s-open`, `.s-ready` → Blue

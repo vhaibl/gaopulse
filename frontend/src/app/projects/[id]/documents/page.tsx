@@ -74,37 +74,26 @@ export default function DocumentsPage() {
     });
 
   return (
-    <div className="min-h-screen p-8" style={{ background: 'var(--bg)' }}>
-      <div className="max-w-4xl mx-auto">
-        <div className="mb-4">
-          <Link
-            href={`/projects/${projectId}`}
-            className="text-sm hover:underline"
-            style={{ color: 'var(--signal)' }}
+    <div className="max-w-4xl mx-auto">
+      <div className="flex justify-between items-center mb-8">
+        <div>
+          <h1
+            className="text-3xl font-bold mb-2"
+            style={{ color: 'var(--text-primary)' }}
           >
-            ← Back to project
-          </Link>
+            Documents
+          </h1>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
+            Collaborative markdown documentation with version history
+          </p>
         </div>
 
-        <div className="flex justify-between items-center mb-8">
-          <div>
-            <h1
-              className="text-3xl font-bold mb-2"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              Documents
-            </h1>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-              Collaborative markdown documentation with version history
-            </p>
-          </div>
-
-          {!showForm && (
-            <Button variant="primary" onClick={() => setShowForm(true)}>
-              New document
-            </Button>
-          )}
-        </div>
+        {!showForm && (
+          <Button variant="primary" onClick={() => setShowForm(true)}>
+            New document
+          </Button>
+        )}
+      </div>
 
         {error && (
           <div
@@ -257,6 +246,5 @@ export default function DocumentsPage() {
           </div>
         )}
       </div>
-    </div>
   );
 }

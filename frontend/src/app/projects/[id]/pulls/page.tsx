@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { useRepositories } from '@/lib/hooks/useRepositories';
 import { usePullRequests } from '@/lib/hooks/usePullRequests';
 import { useSyncRepository } from '@/lib/hooks/useSyncRepository';
-import GlobalSyncIndicator from '@/components/GlobalSyncIndicator';
 
 export default function PullRequestsPage() {
   const params = useParams();
@@ -33,14 +32,9 @@ export default function PullRequestsPage() {
 
   const syncAllRepositories = () => {
     repositories.forEach(repo => {
-      syncRepo(
-        { repositoryId: repo.id, syncType: 'pull_requests' },
-        {
-          onError: (error) => {
-            console.error(`Failed to sync repository ${repo.id}:`, error);
-          }
-        }
-      );
+      // The useSyncRepository hook centralizes error logging (console.warn);
+      // no per-call onError is needed here.
+      syncRepo({ repositoryId: repo.id, syncType: 'pull_requests' });
     });
   };
 
@@ -56,7 +50,7 @@ export default function PullRequestsPage() {
   // Handle loading state
   if (repoStatus === 'pending' || prsStatus === 'pending') {
     return (
-      <div className="flex min-h-screen items-center justify-center" style={{ background: 'var(--bg)' }}>
+      <div className="flex items-center justify-center" style={{ minHeight: '60vh' }}>
         <div className="text-center">
           <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-current border-r-transparent" />
           <p className="mt-4" style={{ color: 'var(--text-secondary)' }}>Loading pull requests...</p>
@@ -69,7 +63,7 @@ export default function PullRequestsPage() {
   const error = repoError || prsError;
   if (error && repositories.length === 0) {
     return (
-      <div className="flex min-h-screen items-center justify-center" style={{ background: 'var(--bg)' }}>
+      <div className="flex items-center justify-center" style={{ minHeight: '60vh' }}>
         <div className="text-center">
           <p style={{ color: 'var(--error)' }}>Failed to load data</p>
           <button
@@ -85,37 +79,24 @@ export default function PullRequestsPage() {
   }
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
-      <GlobalSyncIndicator />
-
-      <header className="border-b" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <Link href={`/projects/${projectId}`} className="text-sm hover:underline" style={{ color: 'var(--signal)' }}>
-                ← Back to project
-              </Link>
-              <h1 className="text-2xl font-bold mt-1" style={{ color: 'var(--text-primary)' }}>
-                Pull Requests
-              </h1>
-            </div>
-            <button
-              onClick={syncAllRepositories}
-              disabled={isSyncing || repositories.length === 0}
-              className="px-4 py-2 rounded-md disabled:opacity-50 transition-opacity"
-              style={{
-                background: 'var(--signal)',
-                color: 'white',
-                cursor: isSyncing ? 'not-allowed' : 'pointer'
-              }}
-            >
-              {isSyncing ? 'Syncing...' : 'Sync All'}
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
+          Pull Requests
+        </h1>
+        <button
+          onClick={syncAllRepositories}
+          disabled={isSyncing || repositories.length === 0}
+          className="px-4 py-2 rounded-md disabled:opacity-50 transition-opacity"
+          style={{
+            background: 'var(--signal)',
+            color: 'white',
+            cursor: isSyncing ? 'not-allowed' : 'pointer'
+          }}
+        >
+          {isSyncing ? 'Syncing...' : 'Sync All'}
+        </button>
+      </div>
         {error && (
           <div className="mb-4 p-3 rounded-md" style={{ background: 'var(--error-bg)', color: 'var(--error)' }}>
             {error.message || 'An error occurred'}
@@ -270,7 +251,6 @@ export default function PullRequestsPage() {
             })}
           </div>
         )}
-      </main>
     </div>
   );
 }

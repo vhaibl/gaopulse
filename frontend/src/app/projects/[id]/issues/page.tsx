@@ -86,7 +86,7 @@ export default function IssuesPage() {
   // Initial loading state
   if (reposStatus === 'pending' || issuesStatus === 'pending') {
     return (
-      <div className="flex min-h-screen items-center justify-center" style={{ background: 'var(--bg)' }}>
+      <div className="flex items-center justify-center" style={{ minHeight: '60vh' }}>
         <div className="text-center">
           <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-current border-r-transparent" />
           <p className="mt-4" style={{ color: 'var(--text-secondary)' }}>Loading issues...</p>
@@ -98,44 +98,35 @@ export default function IssuesPage() {
   const error = issuesError || searchError;
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
-      <header className="border-b" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div>
-                <Link href={`/projects/${projectId}`} className="text-sm hover:underline" style={{ color: 'var(--signal)' }}>
-                  ← Back to project
-                </Link>
-                <h1 className="text-2xl font-bold mt-1" style={{ color: 'var(--text-primary)' }}>
-                  Issues
-                </h1>
-              </div>
-              {/* Global sync indicator */}
-              {isFetching > 0 && (
-                <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  <div className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-solid border-current border-r-transparent" />
-                  <span>Syncing...</span>
-                </div>
-              )}
-            </div>
-            <button
-              onClick={handleSyncAll}
-              disabled={isSyncing || repositories.length === 0}
-              className="px-4 py-2 rounded-md disabled:opacity-50 transition-opacity"
-              style={{
-                background: 'var(--signal)',
-                color: 'white',
-                cursor: isSyncing ? 'not-allowed' : 'pointer'
-              }}
-            >
-              {isSyncing ? 'Syncing...' : 'Sync All'}
-            </button>
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
+          <div>
+            <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
+              Issues
+            </h1>
           </div>
+          {/* Global sync indicator */}
+          {isFetching > 0 && (
+            <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+              <div className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-solid border-current border-r-transparent" />
+              <span>Syncing...</span>
+            </div>
+          )}
         </div>
-      </header>
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <button
+          onClick={handleSyncAll}
+          disabled={isSyncing || repositories.length === 0}
+          className="px-4 py-2 rounded-md disabled:opacity-50 transition-opacity"
+          style={{
+            background: 'var(--signal)',
+            color: 'white',
+            cursor: isSyncing ? 'not-allowed' : 'pointer'
+          }}
+        >
+          {isSyncing ? 'Syncing...' : 'Sync All'}
+        </button>
+      </div>
         {error && (
           <div className="mb-4 p-3 rounded-md text-sm" style={{ background: 'var(--error-bg)', color: 'var(--error)' }}>
             {error instanceof Error ? error.message : String(error)}
@@ -180,9 +171,11 @@ export default function IssuesPage() {
                 <span>
                   {searchData.count} result{searchData.count === 1 ? '' : 's'} for "{searchQuery}"
                 </span>
-                <span className="ml-2">
-                  ({searchData.sync.successful}/{searchData.sync.total} repositories synced)
-                </span>
+                {searchData.syncTriggered && (
+                  <span className="ml-2">
+                    (syncing from remote…)
+                  </span>
+                )}
               </div>
             )}
             {searchQuery && !isSearching && !searchData && (
@@ -306,7 +299,6 @@ export default function IssuesPage() {
             })}
           </div>
         )}
-      </main>
     </div>
   );
 }
