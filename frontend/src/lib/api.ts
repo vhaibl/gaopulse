@@ -21,6 +21,12 @@ export class ApiError extends Error {
  */
 export function handleAuthFailure() {
   if (isRedirecting) return; // Prevent multiple redirects
+
+  const currentPath = window.location.pathname;
+  if (currentPath === '/login' || currentPath === '/register' || currentPath.startsWith('/auth/callback')) {
+    return; // Already on a public auth page - don't redirect
+  }
+
   isRedirecting = true;
 
   try {
@@ -54,7 +60,18 @@ async function fetchApi(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<any> {
-  const token = localStorage.getItem('auth_token');
+  // Get token from Supabase session (preferred) or fallback to localStorage
+  let token = localStorage.getItem('auth_token');
+
+  try {
+    const { browserClient } = await import('./supabase');
+    const { data: { session } } = await browserClient.auth.getSession();
+    if (session?.access_token) {
+      token = session.access_token;
+    }
+  } catch (error) {
+    console.warn('Failed to get Supabase session, using localStorage token:', error);
+  }
 
   const headers: HeadersInit = {
     'Content-Type': 'application/json',
@@ -113,6 +130,34 @@ export const api = {
 
         throw new ApiError(
           errorData.message || errorData.error || 'Demo login failed',
+          response.status,
+          errorData.details !== undefined ? errorData.details : errorData
+        );
+      }
+
+      return response.json();
+    },
+
+    getGitcodeStartUrl: () => {
+      return `${API_BASE_URL}/api/auth/oauth/gitcode/start`;
+    },
+
+    gitcodeCallback: async (code: string, state: string) => {
+      const response = await fetch(`${API_BASE_URL}/api/auth/oauth/gitcode`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ code, state }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({
+          error: 'Unknown error',
+          message: response.statusText,
+        }));
+
+        throw new ApiError(
+          errorData.message || errorData.error || 'GitCode authentication failed',
           response.status,
           errorData.details !== undefined ? errorData.details : errorData
         );
@@ -351,6 +396,77 @@ export const api = {
       if (filters?.offset) params.append('offset', filters.offset.toString());
       const queryString = params.toString();
       return fetchApi(`/api/orchestration/events${queryString ? `?${queryString}` : ''}`);
+    },
+  },
+
+  // Sync jobs
+  sync: {
+    /** Get active (pending/running) sync jobs for the current user across all repositories */
+    getActiveJobs: async () => {
+      return fetchApi('/api/repositories/sync-jobs/active');
+    },
+
+    /** Get sync job history for a specific repository */
+    getRepositoryJobs: async (repositoryId: string, limit = 10) => {
+      return fetchApi(`/api/repositories/${repositoryId}/sync-jobs?limit=${limit}`);
+    },
+
+    /** Get details for a single sync job */
+    getJobDetails: async (jobId: string) => {
+      return fetchApi(`/api/repositories/sync-jobs/${jobId}`);
+    },
+
+    /** Retry a failed sync job */
+    retryJob: async (jobId: string) => {
+      return fetchApi(`/api/repositories/sync-jobs/${jobId}/retry`, {
+        method: 'POST',
+      });
+    },
+
+    /** Cancel a running or pending sync job */
+    cancelJob: async (jobId: string) => {
+      return fetchApi(`/api/repositories/sync-jobs/${jobId}/cancel`, {
+        method: 'POST',
+      });
+    },
+  },
+
+  invitations: {
+    /** Create a new project invitation */
+    create: async (
+      projectId: string,
+      data: { inviteeEmail: string; role: 'editor' | 'viewer' }
+    ) => {
+      return fetchApi(`/api/projects/${projectId}/invitations`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    },
+
+    /** List all pending invitations for current user */
+    listMine: async () => {
+      return fetchApi('/api/invitations');
+    },
+
+    /** Accept an invitation */
+    accept: async (invitationId: string) => {
+      return fetchApi(`/api/invitations/${invitationId}/accept`, {
+        method: 'POST',
+      });
+    },
+
+    /** Decline an invitation */
+    decline: async (invitationId: string) => {
+      return fetchApi(`/api/invitations/${invitationId}/decline`, {
+        method: 'POST',
+      });
+    },
+
+    /** Cancel an invitation (inviter only) */
+    cancel: async (invitationId: string) => {
+      return fetchApi(`/api/invitations/${invitationId}`, {
+        method: 'DELETE',
+      });
     },
   },
 };

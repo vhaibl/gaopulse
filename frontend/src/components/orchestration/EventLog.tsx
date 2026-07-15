@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { List } from 'react-window';
 import type { OrchestrationEvent, EventCategory } from '@gaopulse/shared';
 import './EventLog.css';
 
@@ -62,6 +63,9 @@ function getSeverityIndicator(severity: string): React.ReactNode {
 }
 
 export default function EventLog({ events, onViewDetails }: EventLogProps) {
+  const ROW_HEIGHT = 56;
+  const VIRTUALIZE_THRESHOLD = 100;
+
   if (events.length === 0) {
     return (
       <div className="event-log-empty">
@@ -70,6 +74,79 @@ export default function EventLog({ events, onViewDetails }: EventLogProps) {
         <p className="empty-message">
           Event stream is waiting for activity. Events will appear here in real-time as agents and tasks execute.
         </p>
+      </div>
+    );
+  }
+
+  // Virtualize only large lists; small lists use the regular table for accessibility & DOM simplicity.
+  if (events.length > VIRTUALIZE_THRESHOLD) {
+    const RowComponent = (props: { index: number; style: React.CSSProperties }) => {
+      const event = events[props.index];
+      return (
+        <div
+          style={props.style}
+          className="event-row event-row--virtualized"
+          onClick={() => onViewDetails?.(event.id)}
+        >
+          <span className="col-severity">
+            <span className={getCategoryBadgeClass(event.category)}>
+              {getSeverityIndicator(event.severity)}
+              <span className="category-label">{event.category}</span>
+            </span>
+          </span>
+          <span className="col-event-type">
+            <span className="event-type-text">{event.event_type}</span>
+          </span>
+          <span className="col-message">
+            <span className="message-text" title={event.message}>
+              {event.message}
+            </span>
+          </span>
+          <span className="col-agent">
+            {event.agent_id ? (
+              <span className="agent-id" title={event.agent_id}>
+                {event.agent_id.substring(0, 8)}
+              </span>
+            ) : (
+              <span className="no-value">—</span>
+            )}
+          </span>
+          <span className="col-task">
+            {event.task_id ? (
+              <span className="task-id" title={event.task_id}>
+                {event.task_id.substring(0, 8)}
+              </span>
+            ) : (
+              <span className="no-value">—</span>
+            )}
+          </span>
+          <span className="col-timestamp">
+            <span className="timestamp-relative">{formatRelativeTime(event.timestamp)}</span>
+          </span>
+        </div>
+      );
+    };
+
+    return (
+      <div className="event-log-container">
+        <div className="events-scroll">
+          <div className="event-table-header">
+            <span className="col-severity">Severity</span>
+            <span className="col-event-type">Event Type</span>
+            <span className="col-message">Message</span>
+            <span className="col-agent">Agent</span>
+            <span className="col-task">Task</span>
+            <span className="col-timestamp">Timestamp</span>
+          </div>
+          <List<{}>
+            rowComponent={RowComponent}
+            rowProps={{}}
+            rowCount={events.length}
+            rowHeight={ROW_HEIGHT}
+            overscanCount={5}
+            style={{ height: Math.min(600, events.length * ROW_HEIGHT) }}
+          />
+        </div>
       </div>
     );
   }

@@ -1,7 +1,7 @@
 import { CacheService, CachedIssue, CachedPullRequest } from './cache.service';
 import { GitHubAdapter, GitHubApiResponse, GitHubIssue, GitHubPullRequest } from './github.adapter';
 import { GitCodeAdapter, GitCodeApiResponse, GitCodeIssue, GitCodeMergeRequest } from './gitcode.adapter';
-import { extractLinkedPRs, LinkedPR } from '../utils/prLinkExtractor';
+import { extractLinkedPRs, extractLinkedIssues, LinkedPR, LinkedIssue } from '../utils/prLinkExtractor';
 import RateLimitService from './rateLimit.service';
 import { logger } from '../utils/logger';
 import { v4 as uuidv4 } from 'uuid';
@@ -133,6 +133,98 @@ export class IssueCacheService {
       }
     } catch (error) {
       logger.error('Exception creating issue-PR relations', { repositoryId, error });
+    }
+  }
+
+  /**
+   * Create issue-PR relations from issue references extracted from PR bodies.
+   *
+   * This is the standard GitHub/GitCode convention where a PR body contains
+   * "Fixes #123" / "Closes #456" to close issues. The map key is the PR's
+   * provider number; each LinkedIssue.issueNumber references an issue.
+   */
+  private async createPRIssueRelations(
+    repositoryId: string,
+    linkedIssuesByPR: Map<number, LinkedIssue[]>
+  ): Promise<void> {
+    if (!this.supabase || linkedIssuesByPR.size === 0) return;
+
+    try {
+      // Get all issues and PRs for this repository to map provider IDs to UUIDs
+      const { data: issues, error: issuesError } = await this.supabase
+        .from('issues')
+        .select('id, provider_issue_id')
+        .eq('repository_id', repositoryId);
+
+      if (issuesError) {
+        logger.error('Failed to fetch issues for PR->issue relation mapping', { error: issuesError });
+        return;
+      }
+
+      const { data: prs, error: prsError } = await this.supabase
+        .from('pull_requests')
+        .select('id, provider_pr_id')
+        .eq('repository_id', repositoryId);
+
+      if (prsError) {
+        logger.error('Failed to fetch PRs for PR->issue relation mapping', { error: prsError });
+        return;
+      }
+
+      // Create lookup maps
+      const issueMap = new Map(
+        (issues || []).map(i => [i.provider_issue_id, i.id])
+      );
+      const prMap = new Map(
+        (prs || []).map(p => [p.provider_pr_id, p.id])
+      );
+
+      // Build relations: key = PR number, value = referenced issue numbers
+      const relations: Array<{
+        issue_id: string;
+        pr_id: string;
+        relation_type: 'fixes' | 'references';
+      }> = [];
+
+      for (const [prNumber, linkedIssues] of linkedIssuesByPR.entries()) {
+        const prId = prMap.get(prNumber);
+        if (!prId) continue;
+
+        for (const linkedIssue of linkedIssues) {
+          const issueId = issueMap.get(linkedIssue.issueNumber);
+          if (!issueId) continue;
+
+          const relationKeyword = linkedIssue.keyword.toLowerCase();
+          const isFixesKeyword = ['fix', 'fixes', 'fixed', 'close', 'closes', 'closed', 'resolve', 'resolves', 'resolved'].includes(relationKeyword);
+
+          relations.push({
+            issue_id: issueId,
+            pr_id: prId,
+            relation_type: isFixesKeyword ? 'fixes' : 'references',
+          });
+        }
+      }
+
+      if (relations.length === 0) return;
+
+      // Upsert relations (ignore duplicates - may overlap with issue-body extraction)
+      const { error: relationsError } = await this.supabase
+        .from('issue_pr_relations')
+        .upsert(relations, {
+          onConflict: 'issue_id,pr_id',
+          ignoreDuplicates: true,
+        });
+
+      if (relationsError) {
+        logger.error('Failed to create PR->issue relations', { error: relationsError });
+      } else {
+        logger.info('Created PR->issue relations', {
+          repositoryId,
+          count: relations.length,
+        });
+      }
+    } catch (error) {
+      logger.error('Exception creating PR->issue relations', { repositoryId, error });
     }
   }
 
@@ -772,6 +864,7 @@ export class IssueCacheService {
 
       // Transform and cache PRs
       const cachedPRs: Array<Omit<CachedPullRequest, 'cached_at'>> = [];
+      const linkedIssuesByPR = new Map<number, LinkedIssue[]>();
 
       for (const pr of prs) {
         try {
@@ -785,6 +878,19 @@ export class IssueCacheService {
           }
 
           cachedPRs.push(cachedPR);
+
+          // Extract linked issues from PR body (GitHub convention: "Fixes #123")
+          const linkedIssues = extractLinkedIssues(cachedPR.body);
+          result.linkedPRsFound += linkedIssues.length;
+
+          if (linkedIssues.length > 0) {
+            linkedIssuesByPR.set(cachedPR.provider_pr_id, linkedIssues);
+            logger.debug('Found linked issues in PR body', {
+              prNumber: cachedPR.provider_pr_id,
+              linkedIssues: linkedIssues.map((issue) => issue.issueNumber),
+            });
+          }
+
           result.synced++;
         } catch (error) {
           logger.error('Failed to transform PR', { pr, error });
@@ -829,6 +935,11 @@ export class IssueCacheService {
         }
 
         this.cacheService.recordCacheOperation(repositoryId, 'pull_requests', 'write');
+
+        // Create issue-PR relations from issue references found in PR bodies
+        if (linkedIssuesByPR.size > 0) {
+          await this.createPRIssueRelations(repositoryId, linkedIssuesByPR);
+        }
       }
 
       // Cache pull requests in SQLite
@@ -979,19 +1090,19 @@ export class IssueCacheService {
     } else {
       const gcIssue = issue as GitCodeIssue;
 
-      // GitCode API returns labels as objects or strings
-      const labelsArray = gcIssue.labels.map(label =>
+      // GitCode API returns labels as objects or strings (may be absent in search results)
+      const labelsArray = (gcIssue.labels || []).map(label =>
         typeof label === 'string' ? label : label.name
       );
 
       // GitCode API uses 'user' field, not 'author'
       const authorName = gcIssue.user?.login || gcIssue.author?.username || 'unknown';
 
-      // Assignees can have either 'username' or 'login' field
-      const assigneesArray = gcIssue.assignees.map(a => a.username || a.login || 'unknown');
+      // Assignees can have either 'username' or 'login' field (may be absent in search results)
+      const assigneesArray = (gcIssue.assignees || []).map(a => a.username || a.login || 'unknown');
 
-      // GitCode uses 'number' (string) for issues, need to parse to integer
-      const issueNumber = parseInt(gcIssue.number, 10);
+      // GitCode uses 'number' (string) or 'iid' for issues, need to parse to integer
+      const issueNumber = parseInt(gcIssue.number || (gcIssue.iid as string) || '0', 10);
 
       // GitCode API might use 'body' instead of 'description'
       const bodyText = gcIssue.body !== undefined ? gcIssue.body : gcIssue.description;
@@ -1048,16 +1159,16 @@ export class IssueCacheService {
     } else {
       const gcPR = pr as GitCodeMergeRequest;
 
-      // GitCode API returns labels as objects or strings
-      const labelsArray = gcPR.labels.map(label =>
+      // GitCode API returns labels as objects or strings (may be absent in search results)
+      const labelsArray = (gcPR.labels || []).map(label =>
         typeof label === 'string' ? label : label.name
       );
 
       // GitCode API uses 'user' field, not 'author'
       const authorName = gcPR.user?.login || gcPR.author?.username || 'unknown';
 
-      // Assignees can have either 'username' or 'login' field
-      const assigneesArray = gcPR.assignees.map(a => a.username || a.login || 'unknown');
+      // Assignees can have either 'username' or 'login' field (may be absent in search results)
+      const assigneesArray = (gcPR.assignees || []).map(a => a.username || a.login || 'unknown');
 
       return {
         id: uuidv4(),

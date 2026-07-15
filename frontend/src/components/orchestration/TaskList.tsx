@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import { motion } from 'framer-motion';
 import { OrchestrationTask, TaskStatus, TaskKind } from '@gaopulse/shared';
 import './TaskList.css';
 
@@ -351,8 +352,14 @@ export default function TaskList({
               </tr>
             </thead>
             <tbody>
-              {filteredAndSortedTasks.map((task) => (
-                <tr key={task.id} className="task-row">
+              {filteredAndSortedTasks.map((task, index) => (
+                <motion.tr
+                  key={task.id}
+                  className="task-row"
+                  initial={{ opacity: 0, x: -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: Math.min(index * 0.02, 0.4), duration: 0.2, ease: 'easeOut' }}
+                >
                   <td className="col-title">
                     <button
                       className="task-title task-title--link"
@@ -414,15 +421,21 @@ export default function TaskList({
                       )}
                     </div>
                   </td>
-                </tr>
+                </motion.tr>
               ))}
             </tbody>
           </table>
         </div>
       ) : (
         <div className="task-grid">
-          {filteredAndSortedTasks.map((task) => (
-            <div key={task.id} className="task-card">
+          {filteredAndSortedTasks.map((task, index) => (
+            <motion.div
+              key={task.id}
+              className="task-card"
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: Math.min(index * 0.02, 0.4), duration: 0.2, ease: 'easeOut' }}
+            >
               <div className="task-card-header">
                 <button
                   className="task-title"
@@ -493,7 +506,7 @@ export default function TaskList({
                   )}
                 </div>
               </div>
-            </div>
+            </motion.div>
           ))}
         </div>
       )}

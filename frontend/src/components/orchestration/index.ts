@@ -27,6 +27,12 @@ export { default as SpawnAgentModal } from './SpawnAgentModal';
 export { default as SettingsForm } from './SettingsForm';
 export type { SettingsFormProps } from './SettingsForm';
 
+export { SystemHealthPanel } from './SystemHealthPanel';
+
+export { AlertBanner } from './AlertBanner';
+
+export { WorkflowVisualizerPanel } from './WorkflowVisualizerPanel';
+
 export { default as EventLog } from './EventLog';
 export type { EventLogProps } from './EventLog';
 

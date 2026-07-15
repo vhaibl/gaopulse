@@ -1,5 +1,6 @@
 import {
   extractLinkedPRs,
+  extractLinkedIssues,
   extractAllPRReferences,
   isPRLinkedWithClosingKeyword,
   formatLinkedPRs,
@@ -112,6 +113,105 @@ describe('prLinkExtractor', () => {
       const result = extractLinkedPRs(body);
 
       expect(result).toHaveLength(3);
+    });
+  });
+
+  describe('extractLinkedIssues', () => {
+    it('should extract issue with "fixes" keyword from PR body', () => {
+      const body = 'This PR fixes #123';
+      const result = extractLinkedIssues(body);
+
+      expect(result).toHaveLength(1);
+      expect(result[0]).toEqual({
+        issueNumber: 123,
+        keyword: 'fixes',
+        matchedText: 'fixes #123',
+      });
+    });
+
+    it('should extract issue with "closes" keyword from PR body', () => {
+      const body = 'Closes #456';
+      const result = extractLinkedIssues(body);
+
+      expect(result).toHaveLength(1);
+      expect(result[0]).toEqual({
+        issueNumber: 456,
+        keyword: 'closes',
+        matchedText: 'Closes #456',
+      });
+    });
+
+    it('should extract multiple issues from PR body', () => {
+      const body = 'Fixes #123, closes #456, and resolves #789';
+      const result = extractLinkedIssues(body);
+
+      expect(result).toHaveLength(3);
+      expect(result.map((r) => r.issueNumber)).toEqual([123, 456, 789]);
+    });
+
+    it('should handle case-insensitive keywords', () => {
+      const body = 'FIXES #100, Closes #200, resolves #300';
+      const result = extractLinkedIssues(body);
+
+      expect(result).toHaveLength(3);
+      expect(result[0].keyword).toBe('fixes');
+      expect(result[1].keyword).toBe('closes');
+      expect(result[2].keyword).toBe('resolves');
+    });
+
+    it('should handle past tense keywords', () => {
+      const body = 'Fixed #111, closed #222, resolved #333';
+      const result = extractLinkedIssues(body);
+
+      expect(result).toHaveLength(3);
+      expect(result.map((r) => r.keyword)).toEqual(['fixed', 'closed', 'resolved']);
+    });
+
+    it('should handle owner/repo#number format', () => {
+      const body = 'Fixes owner/repo#999';
+      const result = extractLinkedIssues(body);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].issueNumber).toBe(999);
+    });
+
+    it('should avoid duplicates', () => {
+      const body = 'Fixes #123, fixes #123';
+      const result = extractLinkedIssues(body);
+
+      expect(result).toHaveLength(1);
+    });
+
+    it('should return empty array for null body', () => {
+      const result = extractLinkedIssues(null);
+      expect(result).toEqual([]);
+    });
+
+    it('should return empty array for empty string', () => {
+      const result = extractLinkedIssues('');
+      expect(result).toEqual([]);
+    });
+
+    it('should return empty array when no closing keywords found', () => {
+      const body = 'This PR is related to #123 but does not close it';
+      const result = extractLinkedIssues(body);
+
+      expect(result).toEqual([]);
+    });
+
+    it('should handle multiline PR body', () => {
+      const body = `
+        ## Summary
+        This PR addresses several issues:
+        - Fixes #100
+        - Closes #200
+
+        Also resolves #300 as a side effect.
+      `;
+      const result = extractLinkedIssues(body);
+
+      expect(result).toHaveLength(3);
+      expect(result.map((r) => r.issueNumber)).toEqual([100, 200, 300]);
     });
   });
 

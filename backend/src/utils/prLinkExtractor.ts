@@ -10,6 +10,12 @@ export interface LinkedPR {
   matchedText: string;
 }
 
+export interface LinkedIssue {
+  issueNumber: number;
+  keyword: string;
+  matchedText: string;
+}
+
 /**
  * Extract linked PR numbers from issue body text
  *
@@ -76,6 +82,70 @@ export function extractLinkedPRs(body: string | null): LinkedPR[] {
   }
 
   return linkedPRs;
+}
+
+/**
+ * Extract linked issue numbers from PR body text
+ *
+ * This is the standard GitHub/GitCode convention where a PR body contains
+ * closing keywords that reference issues it resolves, e.g. "Fixes #123".
+ *
+ * Supports patterns like:
+ * - Fixes #123
+ * - Closes #456
+ * - Resolves #789
+ * - fixed owner/repo#123
+ *
+ * @param body PR body text (can be null)
+ * @returns Array of linked issues with metadata
+ */
+export function extractLinkedIssues(body: string | null): LinkedIssue[] {
+  if (!body) {
+    return [];
+  }
+
+  const linkedIssues: LinkedIssue[] = [];
+
+  // Keywords that indicate a closing reference (GitHub/GitLab style)
+  const keywords = [
+    'close',
+    'closes',
+    'closed',
+    'fix',
+    'fixes',
+    'fixed',
+    'resolve',
+    'resolves',
+    'resolved',
+  ];
+
+  const keywordPattern = keywords.join('|');
+  const regex = new RegExp(
+    `\\b(${keywordPattern})\\s+(?:([\\w-]+/[\\w-]+))?#(\\d+)`,
+    'gi'
+  );
+
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(body)) !== null) {
+    const keyword = match[1].toLowerCase();
+    const issueNumber = parseInt(match[3], 10);
+    const matchedText = match[0];
+
+    const isDuplicate = linkedIssues.some(
+      (issue) => issue.issueNumber === issueNumber && issue.keyword === keyword
+    );
+
+    if (!isDuplicate && issueNumber > 0) {
+      linkedIssues.push({
+        issueNumber,
+        keyword,
+        matchedText,
+      });
+    }
+  }
+
+  return linkedIssues;
 }
 
 /**
@@ -159,6 +229,7 @@ export function formatLinkedPRs(linkedPRs: LinkedPR[]): string {
 
 export default {
   extractLinkedPRs,
+  extractLinkedIssues,
   extractAllPRReferences,
   isPRLinkedWithClosingKeyword,
   formatLinkedPRs,

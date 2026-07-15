@@ -1,0 +1,286 @@
+version: '3.9'
+
+# Production-ready Docker Compose configuration
+# Usage: docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Features:
+# - Resource limits and reservations
+# - Advanced logging configuration
+# - Production security settings
+# - Auto-restart policies
+# - Health checks with custom parameters
+# - Volume backups and snapshots
+# - Prometheus metrics exposure
+
+services:
+  # Redis with production settings
+  redis:
+    image: redis:7-alpine
+    container_name: gaopulse-redis-prod
+    restart: always
+    command: >
+      redis-server
+      --appendonly yes
+      --appendfsync everysec
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --requirepass ${REDIS_PASSWORD}
+      --tcp-keepalive 60
+      --timeout 300
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data_prod:/data
+      - ./docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    networks:
+      - gaopulse-network
+    healthcheck:
+      test: ['CMD', 'redis-cli', '--raw', 'incr', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+    logging:
+      driver: 'json-file'
+      options:
+        max-size: '100m'
+        max-file: '10'
+        labels: 'service=redis'
+    sysctls:
+      - net.core.somaxconn=65535
+    ulimits:
+      nofile: 65535
+    profiles:
+      - production
+
+  # Backend API with production settings
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        NODE_VERSION: '20'
+        BUILD_ENV: production
+    container_name: gaopulse-backend-prod
+    restart: always
+    ports:
+      - '3001:3001'
+    environment:
+      # Core
+      NODE_ENV: production
+      PORT: 3001
+      FRONTEND_URL: ${FRONTEND_URL}
+      LOG_LEVEL: info
+
+      # Supabase
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+      SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY}
+
+      # Security
+      JWT_SECRET: ${JWT_SECRET}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+
+      # APIs
+      GITHUB_API_URL: https://api.github.com
+      GITCODE_API_URL: https://api.gitcode.com/api/v5
+
+      # Caching
+      SQLITE_DB_PATH: /data/cache.db
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+      # Performance
+      UV_THREADPOOL_SIZE: 8
+    volumes:
+      - backend_data_prod:/data
+      - /proc:/proc:ro
+      - /sys:/sys:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - gaopulse-network
+    healthcheck:
+      test: ['CMD', 'curl', '-f', '-s', 'http://localhost:3001/health']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    deploy:
+      replicas: 1
+      update_config:
+        parallelism: 1
+        delay: 10s
+        failure_action: rollback
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
+        reservations:
+          cpus: '1'
+          memory: 512M
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 5
+        window: 60s
+    logging:
+      driver: 'json-file'
+      options:
+        max-size: '100m'
+        max-file: '10'
+        labels: 'service=backend'
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    read_only_rootfs: true
+    tmpfs:
+      - /tmp
+      - /var/cache
+
+  # Frontend with production settings
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NODE_VERSION: '20'
+        BUILD_ENV: production
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+    container_name: gaopulse-frontend-prod
+    restart: always
+    ports:
+      - '3000:3000'
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_URL}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - gaopulse-network
+    healthcheck:
+      test: ['CMD', 'curl', '-f', '-s', 'http://localhost:3000']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+    logging:
+      driver: 'json-file'
+      options:
+        max-size: '100m'
+        max-file: '10'
+        labels: 'service=frontend'
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    read_only_rootfs: true
+    tmpfs:
+      - /tmp
+      - /var/cache
+
+  # Nginx reverse proxy with production settings
+  nginx:
+    image: nginx:alpine
+    container_name: gaopulse-nginx-prod
+    restart: always
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./docker/nginx/nginx-prod.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/ssl:/etc/nginx/ssl:ro
+      - nginx_cache_prod:/var/cache/nginx
+      - nginx_logs_prod:/var/log/nginx
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      - gaopulse-network
+    healthcheck:
+      test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:80/health']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: '1'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    logging:
+      driver: 'json-file'
+      options:
+        max-size: '100m'
+        max-file: '10'
+        labels: 'service=nginx'
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    read_only_rootfs: true
+    tmpfs:
+      - /var/run
+      - /var/cache/nginx
+    environment:
+      NGINX_HOST: ${NGINX_HOST}
+      NGINX_PORT: 80
+
+volumes:
+  backend_data_prod:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /data/gaopulse/backend
+  redis_data_prod:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /data/gaopulse/redis
+  nginx_cache_prod:
+    driver: local
+  nginx_logs_prod:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /data/gaopulse/nginx/logs
+
+networks:
+  gaopulse-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16

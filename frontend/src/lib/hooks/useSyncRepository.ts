@@ -48,7 +48,21 @@ async function syncRepository(params: SyncRepositoryParams): Promise<SyncReposit
     );
   }
 
-  return response.json();
+  const data = await response.json();
+
+  // The backend returns 200 with success:false for expected provider-side
+  // failures (expired/invalid token, rate limit). Surface those as errors here
+  // so the mutation's onError (console.warn) fires — without triggering a
+  // browser-level "Failed to load resource" console error.
+  if (data && data.success === false) {
+    throw new ApiError(
+      data.message || data.error || 'Sync failed',
+      response.status,
+      data
+    );
+  }
+
+  return data;
 }
 
 /**
@@ -131,7 +145,12 @@ export function useSyncRepository(): UseMutationResult<
       console.log(`Successfully synced repository ${variables.repositoryId}`);
     },
     onError: (error, variables) => {
-      console.error(`Failed to sync repository ${variables.repositoryId}:`, error);
+      // Sync failures are non-fatal: the UI continues to display cached data.
+      // A 401/4xx from the provider typically means the stored repository token
+      // is expired or invalid, which is an expected runtime condition rather than
+      // an application error. Log as a warning so it does not pollute the console
+      // error stream.
+      console.warn(`Failed to sync repository ${variables.repositoryId}:`, error);
     },
   });
 }

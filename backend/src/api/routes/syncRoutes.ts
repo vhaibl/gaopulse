@@ -64,7 +64,18 @@ router.get(
 );
 
 /**
- * @route   GET /api/sync-jobs/:id
+ * @route   GET /api/repositories/sync-jobs/active
+ * @desc    Get active (pending/running) sync jobs for the current user across all repositories
+ * @access  Protected
+ */
+router.get(
+  '/sync-jobs/active',
+  authenticateToken,
+  syncJobsController.getActiveSyncJobs.bind(syncJobsController)
+);
+
+/**
+ * @route   GET /api/repositories/sync-jobs/:id
  * @desc    Get sync job details by ID
  * @access  Protected
  */
@@ -83,6 +94,28 @@ router.get(
   '/:id/rate-limit',
   authenticateToken,
   rateLimitController.getRepositoryRateLimit.bind(rateLimitController)
+);
+
+/**
+ * @route   POST /api/sync-jobs/:id/retry
+ * @desc    Retry a failed sync job
+ * @access  Protected
+ */
+router.post(
+  '/sync-jobs/:id/retry',
+  authenticateToken,
+  syncJobsController.retrySyncJob.bind(syncJobsController)
+);
+
+/**
+ * @route   POST /api/sync-jobs/:id/cancel
+ * @desc    Cancel a running or pending sync job
+ * @access  Protected
+ */
+router.post(
+  '/sync-jobs/:id/cancel',
+  authenticateToken,
+  syncJobsController.cancelSyncJob.bind(syncJobsController)
 );
 
 export default router;

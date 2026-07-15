@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Input } from '@/components/Input';
 import { Button } from '@/components/Button';
 import {
@@ -18,8 +19,10 @@ export default function RegisterPage() {
     email?: string;
     password?: string;
     confirmPassword?: string;
+    general?: string;
   }>({});
   const [isLoading, setIsLoading] = useState(false);
+  const router = useRouter();
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,12 +51,33 @@ export default function RegisterPage() {
     setIsLoading(true);
 
     try {
-      // TODO: Implement actual registration API call
-      console.log('Registration attempt:', { email, password });
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-    } catch (error) {
+      const { supabase } = await import('@/lib/supabase');
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+      });
+
+      if (error) throw error;
+
+      if (data.session) {
+        // Store token in localStorage for client-side API calls
+        localStorage.setItem('auth_token', data.session.access_token);
+
+        // Navigate to projects - middleware will read cookies and validate
+        router.push('/projects');
+        router.refresh();
+      } else if (data.user) {
+        // Email confirmation might be required
+        setErrors({
+          general: 'Registration successful! Please check your email to confirm your account.',
+        });
+        setIsLoading(false);
+      }
+    } catch (error: any) {
+      setErrors({
+        general: error.message || 'Registration failed. Please try again.',
+      });
       console.error('Registration failed:', error);
-    } finally {
       setIsLoading(false);
     }
   };
@@ -63,10 +87,27 @@ export default function RegisterPage() {
     setErrors({});
 
     try {
-      // TODO: Implement demo user login
-      console.log('Demo user login');
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-    } catch (error) {
+      const { api } = await import('@/lib/api');
+      const data = await api.auth.demoLogin();
+
+      if (data.session?.access_token) {
+        const { supabase } = await import('@/lib/supabase');
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        });
+
+        if (sessionError) throw sessionError;
+
+        localStorage.setItem('auth_token', data.session.access_token);
+
+        router.push('/projects');
+        router.refresh();
+      }
+    } catch (error: any) {
+      setErrors({
+        general: error.message || 'Demo login failed. Please try again.',
+      });
       console.error('Demo login failed:', error);
     } finally {
       setIsLoading(false);
@@ -98,6 +139,15 @@ export default function RegisterPage() {
             Create your account
           </p>
         </div>
+
+        {errors.general && (
+          <div
+            className="chip chip--rejected"
+            style={{ marginBottom: 'var(--space-4)', width: '100%' }}
+          >
+            {errors.general}
+          </div>
+        )}
 
         <form onSubmit={handleRegister} className="space-y-4">
           <Input

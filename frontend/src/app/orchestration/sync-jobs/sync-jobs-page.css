@@ -1,0 +1,324 @@
+/**
+ * Sync Jobs Page Styles
+ * Page for monitoring and managing repository synchronization jobs
+ */
+
+.sync-jobs-page {
+  padding: var(--space-6);
+  max-width: 1600px;
+  margin: 0 auto;
+}
+
+.sync-jobs-header {
+  margin-bottom: var(--space-6);
+}
+
+.sync-jobs-header h1 {
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 var(--space-2) 0;
+  line-height: 1.2;
+}
+
+.sync-jobs-subtitle {
+  font-size: 16px;
+  color: var(--text-secondary);
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* Filters */
+.sync-jobs-filters {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.filter-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.filter-group label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  min-width: 60px;
+}
+
+.filter-buttons {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.filter-button {
+  padding: var(--space-2) var(--space-4);
+  background: var(--bg);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.filter-button:hover {
+  background: var(--surface-2);
+  color: var(--text-primary);
+  border-color: var(--signal);
+}
+
+.filter-button--active {
+  background: var(--signal);
+  color: white;
+  border-color: var(--signal);
+}
+
+.filter-button--active:hover {
+  background: var(--signal-strong);
+}
+
+/* Table */
+.sync-jobs-table-container {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.sync-jobs-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sync-jobs-table thead {
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.sync-jobs-table th {
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.sync-jobs-table tbody tr {
+  border-bottom: 1px solid var(--border);
+  transition: background-color 0.15s ease;
+}
+
+.sync-jobs-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.sync-jobs-table tbody tr:hover {
+  background: var(--surface-2);
+}
+
+.sync-jobs-table td {
+  padding: var(--space-3) var(--space-4);
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+/* Repository cell */
+.repository-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.repository-name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.repository-details {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Status badges */
+.status-badge {
+  display: inline-block;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.status-badge--pending {
+  background: var(--bg);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
+
+.status-badge--running {
+  background: #3B82F6;
+  color: white;
+}
+
+.status-badge--completed {
+  background: var(--signal);
+  color: white;
+}
+
+.status-badge--failed {
+  background: #EF4444;
+  color: white;
+}
+
+/* Error message */
+.error-message {
+  color: #EF4444;
+  font-size: 13px;
+  font-family: var(--font-mono);
+  display: block;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: help;
+}
+
+/* Action buttons */
+.action-buttons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.action-button {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  border: none;
+}
+
+.action-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.action-button--retry {
+  background: var(--signal);
+  color: white;
+}
+
+.action-button--retry:hover:not(:disabled) {
+  background: var(--signal-strong);
+}
+
+.action-button--cancel {
+  background: #EF4444;
+  color: white;
+}
+
+.action-button--cancel:hover:not(:disabled) {
+  background: #DC2626;
+}
+
+/* Footer */
+.sync-jobs-footer {
+  margin-top: var(--space-4);
+  text-align: center;
+}
+
+.jobs-count {
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+/* Loading state */
+.loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-8);
+  gap: var(--space-4);
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--border);
+  border-top-color: var(--signal);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.loading-state p {
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+/* Empty state */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-8);
+  gap: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.empty-state p {
+  font-size: 16px;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.text-button {
+  background: none;
+  border: none;
+  color: var(--signal);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  transition: color 0.15s ease;
+}
+
+.text-button:hover {
+  color: var(--signal-strong);
+}
+
+/* Error banner */
+.error-banner {
+  background: #FEE2E2;
+  border: 1px solid #EF4444;
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  margin-bottom: var(--space-6);
+  color: #991B1B;
+}
+
+.error-banner strong {
+  font-weight: 600;
+}

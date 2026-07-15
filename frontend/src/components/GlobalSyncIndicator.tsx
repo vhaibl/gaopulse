@@ -1,18 +1,41 @@
 'use client';
 
-import { useIsFetching } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useSyncJobs } from '@/hooks/useSyncJobs';
 
 export default function GlobalSyncIndicator() {
-  const activeQueries = useIsFetching();
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
 
-  if (activeQueries === 0) return null;
+  // Check authentication status
+  useEffect(() => {
+    const checkAuth = () => {
+      const token = localStorage.getItem('auth_token');
+      setIsAuthenticated(!!token);
+    };
+
+    checkAuth();
+
+    // Listen for storage changes (login/logout in other tabs)
+    window.addEventListener('storage', checkAuth);
+    return () => window.removeEventListener('storage', checkAuth);
+  }, []);
+
+  const { activeJobs, hasActiveJobs, count } = useSyncJobs({
+    enabled: isAuthenticated,
+  });
+
+  if (!hasActiveJobs) return null;
+
+  const label = count === 1
+    ? `Syncing ${activeJobs[0].repository?.display_name || 'repository'}…`
+    : `Syncing ${count} repositories…`;
 
   return (
     <div
       className="global-sync-indicator"
       role="status"
       aria-live="polite"
-      aria-label={`Syncing ${activeQueries} ${activeQueries === 1 ? 'repository' : 'repositories'}`}
+      aria-label={label}
       style={{
         position: 'fixed',
         top: '1rem',
@@ -57,7 +80,7 @@ export default function GlobalSyncIndicator() {
           whiteSpace: 'nowrap',
         }}
       >
-        Syncing{activeQueries > 1 ? ` ${activeQueries}` : ''}
+        {label}
       </span>
 
       <style>{`

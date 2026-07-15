@@ -1,0 +1,23 @@
+- generic [active] [ref=f68e1]:
+  - banner [ref=f68e2]:
+    - generic [ref=f68e3]: Loading...
+  - generic [ref=f68e4]:
+    - complementary [ref=f68e5]:
+      - heading "Project" [level=2] [ref=f68e7]
+      - link "← All Projects" [ref=f68e8] [cursor=pointer]:
+        - /url: /projects
+      - navigation [ref=f68e9]:
+        - link "Overview" [ref=f68e10] [cursor=pointer]:
+          - /url: /projects/7246264e-41b9-4fa7-b80c-efa583c0d198
+        - link "Repositories" [ref=f68e11] [cursor=pointer]:
+          - /url: /projects/7246264e-41b9-4fa7-b80c-efa583c0d198/repositories
+        - link "Issues" [ref=f68e12] [cursor=pointer]:
+          - /url: /projects/7246264e-41b9-4fa7-b80c-efa583c0d198/issues
+        - link "Pull Requests" [ref=f68e13] [cursor=pointer]:
+          - /url: /projects/7246264e-41b9-4fa7-b80c-efa583c0d198/pulls
+        - link "Documents" [ref=f68e14] [cursor=pointer]:
+          - /url: /projects/7246264e-41b9-4fa7-b80c-efa583c0d198/documents
+        - link "Agents" [ref=f68e15] [cursor=pointer]:
+          - /url: /orchestration
+    - main [ref=f68e16]
+  - button "Open Next.js Dev Tools" [ref=f68e24] [cursor=pointer]

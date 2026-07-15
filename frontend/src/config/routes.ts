@@ -13,6 +13,7 @@ export const PUBLIC_ROUTES = [
   '/',
   '/login',
   '/register',
+  '/auth/callback',
 ] as const;
 
 export const PROTECTED_ROUTES = [

@@ -212,11 +212,11 @@ export class IssuesController {
    * Search issues in a project
    * GET /api/projects/:id/issues/search?q=query
    *
-   * Flow:
-   * 1. Search local cache first (fast)
-   * 2. Trigger parallel API search for each repository
-   * 3. Sync found issues to database/cache
-   * 4. Return combined results with sync status
+   * Flow (cache-first + background remote):
+   * 1. Search local cache (Supabase ilike) - instant
+   * 2. Return cached results immediately with syncTriggered: true
+   * 3. Fire-and-forget: trigger remote API search in background
+   * 4. Frontend detects completion via useSyncJobs (Realtime on sync_jobs) and refetches
    */
   async searchIssues(req: Request, res: Response): Promise<void> {
     try {
@@ -331,114 +331,58 @@ export class IssuesController {
         return;
       }
 
-      // 2. Trigger parallel API search for each repository
-      const syncPromises = repositoryList.map(async (repo) => {
-        if (!repo.is_validated || !repo.token_encrypted) {
-          return {
-            repositoryId: repo.id,
-            displayName: repo.display_name,
-            provider: repo.provider,
-            status: 'skipped' as const,
-            reason: 'Repository not validated or missing token',
-          };
-        }
-
-        try {
-          const token = decryptToken(repo.token_encrypted);
-          const githubAdapter =
-            repo.provider === 'github' ? new GitHubAdapter(token) : undefined;
-          const gitcodeAdapter =
-            repo.provider === 'gitcode' ? new GitCodeAdapter(token) : undefined;
-          const cacheService = new CacheService();
-          const issueCacheService = new IssueCacheService(
-            cacheService,
-            githubAdapter,
-            gitcodeAdapter,
-            supabase
-          );
-
-          const result = await issueCacheService.searchAndSyncIssues(
-            repo.id,
-            repo.owner_name,
-            repo.repo_name,
-            repo.provider,
-            query
-          );
-
-          return {
-            repositoryId: repo.id,
-            displayName: repo.display_name,
-            provider: repo.provider,
-            status: 'success' as const,
-            found: result.found,
-            synced: result.synced,
-            cached: result.cached,
-            errors: result.errors,
-          };
-        } catch (error) {
-          logger.error('Repository API search failed', {
-            repositoryId: repo.id,
-            query,
-            error: error instanceof Error ? error.message : 'Unknown error',
-          });
-
-          return {
-            repositoryId: repo.id,
-            displayName: repo.display_name,
-            provider: repo.provider,
-            status: 'failed' as const,
-            error: error instanceof Error ? error.message : 'Unknown error',
-          };
-        }
-      });
-
-      const syncResults = await Promise.allSettled(syncPromises);
-
-      const syncStatus = syncResults.map((result, index) => {
-        const repo = repositoryList[index];
-        if (result.status === 'fulfilled') {
-          return result.value;
-        }
-        return {
-          repositoryId: repo.id,
-          displayName: repo.display_name,
-          provider: repo.provider,
-          status: 'failed' as const,
-          error: 'Unexpected error during API search',
-        };
-      });
-
-      // 3. Re-query local DB to include newly synced issues
-      const { data: updatedIssues, error: updatedSearchError } = await supabase
-        .from('issues')
-        .select(issueSelect)
-        .in('repository_id', repositoryIds)
-        .or(`title.ilike.${searchPattern},body.ilike.${searchPattern}`)
-        .order('updated_at_provider', { ascending: false })
-        .limit(100);
-
-      if (updatedSearchError) {
-        logger.error('Failed to search issues after sync', { error: updatedSearchError });
-        res.status(500).json({
-          error: 'Internal server error',
-          message: 'Failed to search issues',
-        });
-        return;
-      }
-
-      // 4. Return combined results with sync status
+      // 2. Return cached results immediately (instant response)
       res.status(200).json({
-        data: updatedIssues || [],
-        count: (updatedIssues || []).length,
+        data: cachedIssues || [],
+        count: (cachedIssues || []).length,
         query,
-        sync: {
-          repositories: syncStatus,
-          total: repositoryList.length,
-          successful: syncStatus.filter((s) => s.status === 'success').length,
-          failed: syncStatus.filter((s) => s.status === 'failed').length,
-          skipped: syncStatus.filter((s) => s.status === 'skipped').length,
-        },
+        cached: true,
+        syncTriggered: true,
       });
+
+      // 3. Fire-and-forget: trigger remote API search in the background.
+      //    The frontend detects completion via useSyncJobs (Realtime on sync_jobs)
+      //    and refetches to pick up the newly synced results.
+      for (const repo of repositoryList) {
+        if (!repo.is_validated || !repo.token_encrypted) continue;
+
+        // Run without awaiting - true background execution
+        (async () => {
+          try {
+            const token = decryptToken(repo.token_encrypted);
+            const githubAdapter =
+              repo.provider === 'github' ? new GitHubAdapter(token) : undefined;
+            const gitcodeAdapter =
+              repo.provider === 'gitcode' ? new GitCodeAdapter(token) : undefined;
+            const cacheService = new CacheService();
+            const issueCacheService = new IssueCacheService(
+              cacheService,
+              githubAdapter,
+              gitcodeAdapter,
+              supabase
+            );
+
+            await issueCacheService.searchAndSyncIssues(
+              repo.id,
+              repo.owner_name,
+              repo.repo_name,
+              repo.provider,
+              query
+            );
+
+            logger.info('Background issue search completed', {
+              repositoryId: repo.id,
+              query,
+            });
+          } catch (error) {
+            logger.error('Background issue search failed', {
+              repositoryId: repo.id,
+              query,
+              error: error instanceof Error ? error.message : 'Unknown error',
+            });
+          }
+        })();
+      }
     } catch (error) {
       logger.error('Search issues error:', error);
       res.status(500).json({

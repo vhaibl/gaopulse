@@ -1,0 +1,21 @@
+- generic [ref=f19e1]:
+  - banner [ref=f19e2]:
+    - generic [ref=f19e3]: Loading...
+  - generic [ref=f19e4]:
+    - generic [ref=f19e5]:
+      - generic [ref=f19e6]: 稿
+      - paragraph [ref=f19e7]: gǎo is Chinese for "draft" — a document not yet alive. GaoPulse gives it a pulse, carrying it from rough draft to ready-to-ship.
+    - generic [ref=f19e8]:
+      - heading "Sign in to GaoPulse" [level=1] [ref=f19e9]
+      - paragraph [ref=f19e10]: Enter your email and password to continue
+      - generic [ref=f19e11]:
+        - textbox "you@example.com" [ref=f19e12]
+        - textbox "Enter your password" [ref=f19e13]
+        - button "Sign in" [ref=f19e14] [cursor=pointer]
+      - generic [ref=f19e15]: or
+      - button "Sign in with GitCode" [ref=f19e20] [cursor=pointer]
+      - button "Continue as Demo User" [active] [ref=f19e21] [cursor=pointer]
+    - paragraph [ref=f19e22]:
+      - text: Don't have an account?
+      - link "Register" [ref=f19e23] [cursor=pointer]:
+        - /url: /register

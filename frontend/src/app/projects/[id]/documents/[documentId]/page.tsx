@@ -206,8 +206,8 @@ export default function DocumentEditorPage() {
   if (isLoading) {
     return (
       <div
-        className="flex min-h-screen items-center justify-center"
-        style={{ background: 'var(--bg)' }}
+        className="flex items-center justify-center"
+        style={{ minHeight: '60vh' }}
       >
         <p style={{ color: 'var(--text-secondary)' }}>Loading document...</p>
       </div>
@@ -216,43 +216,40 @@ export default function DocumentEditorPage() {
 
   if (error || !document) {
     return (
-      <div className="min-h-screen p-8" style={{ background: 'var(--bg)' }}>
-        <div className="max-w-4xl mx-auto">
-          <Link
-            href={`/projects/${projectId}/documents`}
-            className="text-sm hover:underline"
-            style={{ color: 'var(--signal)' }}
-          >
-            ← Back to documents
-          </Link>
-          <div
-            className="p-4 rounded mt-6"
-            style={{
-              background: '#fef2f2',
-              border: '1px solid #ef4444',
-            }}
-          >
-            <p style={{ color: '#ef4444', fontSize: '0.875rem' }}>
-              {error || 'Document not found'}
-            </p>
-          </div>
+      <div className="max-w-4xl mx-auto">
+        <Link
+          href={`/projects/${projectId}/documents`}
+          className="text-sm hover:underline"
+          style={{ color: 'var(--signal)' }}
+        >
+          ← Back to documents
+        </Link>
+        <div
+          className="p-4 rounded mt-6"
+          style={{
+            background: '#fef2f2',
+            border: '1px solid #ef4444',
+          }}
+        >
+          <p style={{ color: '#ef4444', fontSize: '0.875rem' }}>
+            {error || 'Document not found'}
+          </p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen p-8" style={{ background: 'var(--bg)' }}>
-      <div className="max-w-7xl mx-auto">
-        <div className="mb-4">
-          <Link
-            href={`/projects/${projectId}/documents`}
-            className="text-sm hover:underline"
-            style={{ color: 'var(--signal)' }}
-          >
-            ← Back to documents
-          </Link>
-        </div>
+    <div className="max-w-7xl mx-auto">
+      <div className="mb-4">
+        <Link
+          href={`/projects/${projectId}/documents`}
+          className="text-sm hover:underline"
+          style={{ color: 'var(--signal)' }}
+        >
+          ← Back to documents
+        </Link>
+      </div>
 
         <div className="flex justify-between items-center mb-6">
           <h1
@@ -369,6 +366,5 @@ export default function DocumentEditorPage() {
           onCancel={() => setConflictDialogOpen(false)}
         />
       </div>
-    </div>
   );
 }

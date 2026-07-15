@@ -383,6 +383,16 @@
   border: 1px dashed var(--border);
 }
 
+.workflow-loading {
+  padding: 24px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 13px;
+  background: var(--bg);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
 /* Action Buttons */
 .action-buttons {
   display: flex;

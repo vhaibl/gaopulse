@@ -1,17 +1,43 @@
 'use client';
 
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useMetrics } from '@/hooks/useMetrics';
-import {
-  KPICard,
-  BurndownChart,
-  TokenUsageChart,
-  CostDistributionChart,
-  TaskVelocityChart,
-  AgentUtilizationChart,
-  AgentActivityTimeline,
-} from '@/components/orchestration/charts';
+import { KPICard, ChartContainer } from '@/components/orchestration/charts';
 import './metrics-page.css';
+
+// Lightweight skeleton used while chart chunks are still loading.
+const ChartSkeleton = ({ title }: { title: string }) => (
+  <ChartContainer title={title} loading>
+    <></>
+  </ChartContainer>
+);
+
+// Code-split heavy chart components (Recharts bundled inside each).
+const BurndownChart = dynamic(
+  () => import('@/components/orchestration/charts/BurndownChart').then((m) => m.default),
+  { loading: () => <ChartSkeleton title="Burndown" /> }
+);
+const TokenUsageChart = dynamic(
+  () => import('@/components/orchestration/charts/TokenUsageChart').then((m) => m.default),
+  { loading: () => <ChartSkeleton title="Token Usage" /> }
+);
+const CostDistributionChart = dynamic(
+  () => import('@/components/orchestration/charts/CostDistributionChart').then((m) => m.default),
+  { loading: () => <ChartSkeleton title="Cost Distribution" /> }
+);
+const TaskVelocityChart = dynamic(
+  () => import('@/components/orchestration/charts/TaskVelocityChart').then((m) => m.default),
+  { loading: () => <ChartSkeleton title="Task Velocity" /> }
+);
+const AgentUtilizationChart = dynamic(
+  () => import('@/components/orchestration/charts/AgentUtilizationChart').then((m) => m.default),
+  { loading: () => <ChartSkeleton title="Agent Utilization" /> }
+);
+const AgentActivityTimeline = dynamic(
+  () => import('@/components/orchestration/charts/AgentActivityTimeline').then((m) => m.default),
+  { loading: () => <ChartSkeleton title="Agent Activity" /> }
+);
 
 const PERIODS = [
   { value: '24h', label: '24h' },

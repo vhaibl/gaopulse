@@ -239,7 +239,17 @@ export class AgentSimulatorService {
    * @param agentId - UUID of the agent
    * @param taskId - UUID of the task
    */
-  async simulateTaskExecution(agentId: string, taskId: string): Promise<void> {
+  async simulateTaskExecution(
+    agentId: string,
+    taskId: string,
+    onComplete?: (summary: {
+      runId?: string;
+      status: 'completed' | 'failed' | 'cancelled';
+      tokensConsumed?: number;
+      costUsd?: number;
+      durationSeconds?: number;
+    }) => Promise<void>
+  ): Promise<void> {
     let heartbeatInterval: NodeJS.Timeout | null = null;
 
     try {
@@ -386,6 +396,22 @@ export class AgentSimulatorService {
         });
 
         logger.warn('Task execution failed (simulated)', { agentId, taskId, actualDurationSeconds });
+
+        if (onComplete) {
+          try {
+            await onComplete({
+              status: 'failed',
+              tokensConsumed,
+              durationSeconds: actualDurationSeconds,
+            });
+          } catch (releaseErr) {
+            logger.error('WorkRegistry release failed (simulated)', {
+              agentId,
+              taskId,
+              error: releaseErr,
+            });
+          }
+        }
       } else {
         // Task completed successfully
         await this.supabase
@@ -481,9 +507,38 @@ export class AgentSimulatorService {
           costUsd: taskCost,
           model,
         });
+
+        if (onComplete) {
+          try {
+            await onComplete({
+              status: 'completed',
+              tokensConsumed,
+              costUsd: taskCost,
+              durationSeconds: actualDurationSeconds,
+            });
+          } catch (releaseErr) {
+            logger.error('WorkRegistry release failed (simulated)', {
+              agentId,
+              taskId,
+              error: releaseErr,
+            });
+          }
+        }
       }
     } catch (error) {
       logger.error('Exception simulating task execution', { agentId, taskId, error });
+
+      if (onComplete) {
+        try {
+          await onComplete({ status: 'cancelled' });
+        } catch (releaseErr) {
+          logger.error('WorkRegistry release failed (simulated, exception path)', {
+            agentId,
+            taskId,
+            error: releaseErr,
+          });
+        }
+      }
     } finally {
       if (heartbeatInterval) {
         clearInterval(heartbeatInterval);

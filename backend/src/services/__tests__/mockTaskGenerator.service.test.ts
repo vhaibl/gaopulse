@@ -1,5 +1,10 @@
 import { mockTaskGenerator } from '../mockTaskGenerator.service';
 
+// These tests perform real inserts against the local Supabase database.
+// Under the full suite, concurrent DB access from parallel workers can make
+// individual tests exceed the default 5s timeout, so allow more headroom.
+jest.setTimeout(30000);
+
 describe('MockTaskGeneratorService', () => {
   describe('generateTaskTree', () => {
     it('should generate a task tree with correct depth', async () => {
@@ -111,7 +116,7 @@ describe('MockTaskGeneratorService', () => {
       expect(statusCounts.in_progress).toBeGreaterThan(10); // ~20%
       expect(statusCounts.completed).toBeGreaterThan(5); // ~15%
       expect(statusCounts.failed).toBeGreaterThanOrEqual(0); // ~5%
-    });
+    }, 30000);
 
     it('should follow kind distribution', async () => {
       const count = 100;
@@ -127,7 +132,7 @@ describe('MockTaskGeneratorService', () => {
       expect(kindCounts.task).toBeGreaterThan(50); // ~70%
       expect(kindCounts.epic).toBeGreaterThan(10); // ~20%
       expect(kindCounts.subtask).toBeGreaterThan(0); // ~10%
-    });
+    }, 30000);
 
     it('should create tasks with no parent_task_id', async () => {
       const tasks = await mockTaskGenerator.generateTaskData(10);

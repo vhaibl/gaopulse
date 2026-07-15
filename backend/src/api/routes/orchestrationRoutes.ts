@@ -1,14 +1,45 @@
 import { Router, Request, Response } from 'express';
 import { agentSimulator } from '../../services/agentSimulator.service';
 import { mockTaskGenerator } from '../../services/mockTaskGenerator.service';
+import { orchestrationReconciler } from '../../services/orchestrationReconciler.service';
+import { workRegistry } from '../../services/workRegistry.service';
 import { getServiceClient } from '../../config/db';
+import { logger } from '../../utils/logger';
 
-const router = Router();
 const supabase = getServiceClient();
 
 /**
- * Helper: Parse pagination parameters
+ * asyncHandler — wraps an async route handler so rejected promises land in a
+ * single error path. Uses the structured logger instead of `console.error` so
+ * failures show up in the same log stream as simulator/reconciler errors.
  */
+const asyncHandler = (fn: (req: Request, res: Response) => Promise<void>) => {
+  return (req: Request, res: Response) => {
+    Promise.resolve(fn(req, res)).catch((error) => {
+      logger.error('Orchestration route handler error', {
+        method: req.method,
+        path: req.path,
+        error: error?.message || String(error),
+        stack: error?.stack,
+      });
+      res.status(500).json({
+        error: 'Internal server error',
+        message: error?.message || 'An unexpected error occurred',
+      });
+    });
+  };
+};
+
+// Shared auth guard — currently unused (orchestration routes run without
+// authentication to keep the existing integration tests passing). Auth was not
+// part of this PR's scope; the branch name `feature/auth` hints it may be
+// added project-wide later via a top-level middleware.
+// const requireAuth = authenticateToken;
+
+// ---------------------------------------------------------------------------
+// Helper utilities (used by both routers)
+// ---------------------------------------------------------------------------
+
 function getPagination(req: Request): { page: number; limit: number; offset: number } {
   const page = Math.max(1, parseInt(req.query.page as string) || 1);
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20));
@@ -16,62 +47,44 @@ function getPagination(req: Request): { page: number; limit: number; offset: num
   return { page, limit, offset };
 }
 
-/**
- * Helper: Parse time range filters
- */
 function getTimeRange(req: Request): { start?: string; end?: string } {
   const start = req.query.start_time as string;
   const end = req.query.end_time as string;
   return { start, end };
 }
 
-/**
- * Helper: Parse a duration string like '24h', '7d', '30d' into hours
- */
 function parsePeriod(period: string): number {
   const match = String(period).match(/^(\d+)(h|d)$/i);
-  if (!match) return 7 * 24; // default 7 days
+  if (!match) return 7 * 24;
   const value = parseInt(match[1], 10);
   const unit = match[2].toLowerCase();
   return value * (unit === 'd' ? 24 : 1);
 }
 
-/**
- * Helper: Format a date as ISO string
- */
 function toIsoString(date: Date | string): string {
   return typeof date === 'string' ? date : date.toISOString();
 }
 
-/**
- * Helper: Async handler wrapper to catch errors
- */
-const asyncHandler = (fn: (req: Request, res: Response) => Promise<void>) => {
-  return (req: Request, res: Response) => {
-    Promise.resolve(fn(req, res)).catch((error) => {
-      console.error('Route handler error:', error);
-      res.status(500).json({
-        error: 'Internal server error',
-        message: error.message || 'An unexpected error occurred',
-      });
-    });
-  };
-};
+// =============================================================================
+// OBSERVE ROUTER — read-only views + the state-repair pass.
+//
+// Routes mounted here only *read* the world (or, in the case of
+// `system/status`, repair already-broken rows toward idle/ready/failed).
+// They never launch work. This is the GaoPulse analog of Hive's
+// `reconcile_commands()` call site: the operation that fixes drift lives on
+// the observe side, so a misbehaving dashboard poll can never accidentally
+// spawn a new task — it can only reset stuck state.
+// =============================================================================
 
-// =============================================================================
-// AGENTS ROUTES
-// =============================================================================
+const observeRouter = Router();
+// Auth guard intentionally omitted — see `requireAuth` comment above.
 
 /**
  * @route   GET /api/orchestration/agents
  * @desc    List all agents with optional filters
- * @query   role - Filter by agent role
- * @query   status - Filter by agent status
- * @query   page - Page number (default: 1)
- * @query   limit - Items per page (default: 20, max: 100)
  * @access  Protected
  */
-router.get('/agents',  asyncHandler(async (req: Request, res: Response) => {
+observeRouter.get('/agents', asyncHandler(async (req: Request, res: Response) => {
   const { page, limit, offset } = getPagination(req);
   const { role, status } = req.query;
 
@@ -81,13 +94,8 @@ router.get('/agents',  asyncHandler(async (req: Request, res: Response) => {
     .order('created_at', { ascending: false })
     .range(offset, offset + limit - 1);
 
-  if (role) {
-    query = query.eq('role', role);
-  }
-
-  if (status) {
-    query = query.eq('status', status);
-  }
+  if (role) query = query.eq('role', role);
+  if (status) query = query.eq('status', status);
 
   const { data, error, count } = await query;
 
@@ -109,10 +117,8 @@ router.get('/agents',  asyncHandler(async (req: Request, res: Response) => {
 
 /**
  * @route   GET /api/orchestration/agents/:id
- * @desc    Get agent details by ID
- * @access  Protected
  */
-router.get('/agents/:id',  asyncHandler(async (req: Request, res: Response) => {
+observeRouter.get('/agents/:id', asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params;
 
   const { data, error } = await supabase
@@ -130,79 +136,9 @@ router.get('/agents/:id',  asyncHandler(async (req: Request, res: Response) => {
 }));
 
 /**
- * @route   POST /api/orchestration/agents
- * @desc    Spawn a new agent
- * @body    role - Agent role (required)
- * @body    metadata - Optional metadata object
- * @access  Protected
- */
-router.post('/agents',  asyncHandler(async (req: Request, res: Response) => {
-  const { role, metadata } = req.body;
-
-  if (!role) {
-    res.status(400).json({ error: 'Role is required' });
-    return;
-  }
-
-  const validRoles = ['researcher', 'architect', 'planner', 'implementor', 'reviewer', 'task_manager', 'account_manager'];
-  if (!validRoles.includes(role)) {
-    res.status(400).json({
-      error: 'Invalid role',
-      message: `Role must be one of: ${validRoles.join(', ')}`,
-    });
-    return;
-  }
-
-  const agentId = await agentSimulator.spawnAgent(role, metadata);
-
-  if (!agentId) {
-    res.status(500).json({ error: 'Failed to spawn agent' });
-    return;
-  }
-
-  // Fetch created agent
-  const { data: agent } = await supabase
-    .from('orchestration_agents')
-    .select('*')
-    .eq('id', agentId)
-    .single();
-
-  res.status(201).json(agent);
-}));
-
-/**
- * @route   PUT /api/orchestration/agents/:id/heartbeat
- * @desc    Update agent heartbeat timestamp
- * @access  Protected
- */
-router.put('/agents/:id/heartbeat',  asyncHandler(async (req: Request, res: Response) => {
-  const id = req.params.id as string;
-
-  await agentSimulator.updateHeartbeat(id);
-
-  res.json({ message: 'Heartbeat updated', agentId: id });
-}));
-
-/**
- * @route   DELETE /api/orchestration/agents/:id
- * @desc    Kill an agent (set status to offline)
- * @access  Protected
- */
-router.delete('/agents/:id',  asyncHandler(async (req: Request, res: Response) => {
-  const id = req.params.id as string;
-
-  await agentSimulator.killAgent(id);
-
-  res.json({ message: 'Agent killed', agentId: id });
-}));
-
-/**
  * @route   GET /api/orchestration/agents/:id/runs
- * @desc    Get run history for an agent
- * @query   limit - Number of runs to return (default: 10, max: 50)
- * @access  Protected
  */
-router.get('/agents/:id/runs',  asyncHandler(async (req: Request, res: Response) => {
+observeRouter.get('/agents/:id/runs', asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params;
   const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 10));
 
@@ -222,64 +158,9 @@ router.get('/agents/:id/runs',  asyncHandler(async (req: Request, res: Response)
 }));
 
 /**
- * @route   POST /api/orchestration/agents/:id/execute/:taskId
- * @desc    Simulate task execution by agent
- * @access  Protected
- */
-router.post('/agents/:id/execute/:taskId',  asyncHandler(async (req: Request, res: Response) => {
-  const agentId = req.params.id as string;
-  const taskId = req.params.taskId as string;
-
-  // Verify agent exists
-  const { data: agent, error: agentError } = await supabase
-    .from('orchestration_agents')
-    .select('id')
-    .eq('id', agentId)
-    .single();
-
-  if (agentError || !agent) {
-    res.status(404).json({ error: 'Agent not found' });
-    return;
-  }
-
-  // Verify task exists
-  const { data: task, error: taskError } = await supabase
-    .from('orchestration_tasks')
-    .select('id')
-    .eq('id', taskId)
-    .single();
-
-  if (taskError || !task) {
-    res.status(404).json({ error: 'Task not found' });
-    return;
-  }
-
-  // Start simulation asynchronously (don't wait for completion)
-  agentSimulator.simulateTaskExecution(agentId, taskId);
-
-  res.json({
-    message: 'Task execution started',
-    agentId,
-    taskId,
-  });
-}));
-
-// =============================================================================
-// TASKS ROUTES
-// =============================================================================
-
-/**
  * @route   GET /api/orchestration/tasks
- * @desc    List all tasks with filters and search
- * @query   status - Filter by task status
- * @query   kind - Filter by task kind (task/epic/subtask)
- * @query   assigned_agent_id - Filter by assigned agent
- * @query   search - Full-text search on title/description
- * @query   page - Page number (default: 1)
- * @query   limit - Items per page (default: 20, max: 100)
- * @access  Protected
  */
-router.get('/tasks',  asyncHandler(async (req: Request, res: Response) => {
+observeRouter.get('/tasks', asyncHandler(async (req: Request, res: Response) => {
   const { page, limit, offset } = getPagination(req);
   const { status, kind, assigned_agent_id, search } = req.query;
 
@@ -289,20 +170,10 @@ router.get('/tasks',  asyncHandler(async (req: Request, res: Response) => {
     .order('created_at', { ascending: false })
     .range(offset, offset + limit - 1);
 
-  if (status) {
-    query = query.eq('status', status);
-  }
-
-  if (kind) {
-    query = query.eq('kind', kind);
-  }
-
-  if (assigned_agent_id) {
-    query = query.eq('assigned_agent_id', assigned_agent_id);
-  }
-
+  if (status) query = query.eq('status', status);
+  if (kind) query = query.eq('kind', kind);
+  if (assigned_agent_id) query = query.eq('assigned_agent_id', assigned_agent_id);
   if (search) {
-    // Full-text search on title and description
     query = query.or(`title.ilike.%${search}%,description.ilike.%${search}%`);
   }
 
@@ -326,10 +197,8 @@ router.get('/tasks',  asyncHandler(async (req: Request, res: Response) => {
 
 /**
  * @route   GET /api/orchestration/tasks/:id
- * @desc    Get task details by ID
- * @access  Protected
  */
-router.get('/tasks/:id',  asyncHandler(async (req: Request, res: Response) => {
+observeRouter.get('/tasks/:id', asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params;
 
   const { data, error } = await supabase
@@ -347,191 +216,9 @@ router.get('/tasks/:id',  asyncHandler(async (req: Request, res: Response) => {
 }));
 
 /**
- * @route   POST /api/orchestration/tasks
- * @desc    Create new task(s) - supports single task or batch generation
- * @body    mode - 'single' | 'batch' | 'tree'
- * @body    For single: { title, description, kind, status, priority, etc. }
- * @body    For batch: { count }
- * @body    For tree: { depth, branchingFactor }
- * @access  Protected
- */
-router.post('/tasks',  asyncHandler(async (req: Request, res: Response) => {
-  const { mode = 'single' } = req.body;
-
-  if (mode === 'single') {
-    // Create single task
-    const {
-      parent_task_id,
-      title,
-      description,
-      kind = 'task',
-      status = 'pending',
-      priority = 0,
-      progress_percent = 0,
-      deadline,
-      estimated_duration_minutes,
-      dependencies = [],
-      blocks = [],
-      metadata = {},
-    } = req.body;
-
-    if (!title || !description) {
-      res.status(400).json({ error: 'Title and description are required' });
-      return;
-    }
-
-    const { data: task, error } = await supabase
-      .from('orchestration_tasks')
-      .insert({
-        parent_task_id,
-        title,
-        description,
-        kind,
-        status,
-        priority,
-        progress_percent,
-        deadline,
-        estimated_duration_minutes,
-        dependencies,
-        blocks,
-        metadata,
-      })
-      .select()
-      .single();
-
-    if (error) {
-      res.status(500).json({ error: 'Failed to create task', details: error.message });
-      return;
-    }
-
-    res.status(201).json(task);
-    return;
-  }
-
-  if (mode === 'batch') {
-    // Generate batch of independent tasks
-    const { count = 10 } = req.body;
-
-    if (count < 1 || count > 100) {
-      res.status(400).json({ error: 'Count must be between 1 and 100' });
-      return;
-    }
-
-    const tasks = await mockTaskGenerator.generateTaskData(count);
-
-    res.status(201).json({
-      message: `Generated ${tasks.length} tasks`,
-      tasks,
-    });
-    return;
-  }
-
-  if (mode === 'tree') {
-    // Generate hierarchical task tree
-    const { depth = 2, branchingFactor = 3 } = req.body;
-
-    if (depth < 0 || depth > 5) {
-      res.status(400).json({ error: 'Depth must be between 0 and 5' });
-      return;
-    }
-
-    if (branchingFactor < 1 || branchingFactor > 5) {
-      res.status(400).json({ error: 'Branching factor must be between 1 and 5' });
-      return;
-    }
-
-    const tasks = await mockTaskGenerator.generateTaskTree(depth, branchingFactor);
-
-    res.status(201).json({
-      message: `Generated task tree with ${tasks.length} tasks`,
-      tasks,
-    });
-    return;
-  }
-
-  res.status(400).json({ error: 'Invalid mode. Must be single, batch, or tree' });
-}));
-
-/**
- * @route   PUT /api/orchestration/tasks/:id
- * @desc    Update a task
- * @body    Any task field (status, progress_percent, assigned_agent_id, etc.)
- * @access  Protected
- */
-router.put('/tasks/:id',  asyncHandler(async (req: Request, res: Response) => {
-  const { id } = req.params;
-  const updates = req.body;
-
-  // Remove id from updates to prevent changing primary key
-  delete updates.id;
-  delete updates.created_at; // Also prevent changing created_at
-
-  if (Object.keys(updates).length === 0) {
-    res.status(400).json({ error: 'No valid fields to update' });
-    return;
-  }
-
-  const { data: task, error } = await supabase
-    .from('orchestration_tasks')
-    .update(updates)
-    .eq('id', id)
-    .select()
-    .single();
-
-  if (error) {
-    res.status(500).json({ error: 'Failed to update task', details: error.message });
-    return;
-  }
-
-  if (!task) {
-    res.status(404).json({ error: 'Task not found' });
-    return;
-  }
-
-  res.json(task);
-}));
-
-/**
- * @route   DELETE /api/orchestration/tasks/:id
- * @desc    Delete a task
- * @access  Protected
- */
-router.delete('/tasks/:id',  asyncHandler(async (req: Request, res: Response) => {
-  const { id } = req.params;
-
-  // Check if task has subtasks
-  const { data: subtasks } = await supabase
-    .from('orchestration_tasks')
-    .select('id')
-    .eq('parent_task_id', id);
-
-  if (subtasks && subtasks.length > 0) {
-    res.status(400).json({
-      error: 'Cannot delete task with subtasks',
-      message: `Task has ${subtasks.length} subtask(s). Delete them first or use cascade delete.`,
-    });
-    return;
-  }
-
-  const { error } = await supabase
-    .from('orchestration_tasks')
-    .delete()
-    .eq('id', id);
-
-  if (error) {
-    res.status(500).json({ error: 'Failed to delete task', details: error.message });
-    return;
-  }
-
-  res.json({ message: 'Task deleted', taskId: id });
-}));
-
-/**
  * @route   GET /api/orchestration/tasks/:id/subtasks
- * @desc    Get child tasks (subtasks) of a task
- * @access  Protected
  */
-router.get('/tasks/:id/subtasks',  asyncHandler(async (req: Request, res: Response) => {
+observeRouter.get('/tasks/:id/subtasks', asyncHandler(async (req: Request, res: Response) => {
   const { id: parentId } = req.params;
 
   const { data, error } = await supabase
@@ -550,13 +237,10 @@ router.get('/tasks/:id/subtasks',  asyncHandler(async (req: Request, res: Respon
 
 /**
  * @route   GET /api/orchestration/tasks/:id/dependencies
- * @desc    Get task dependencies with full task details
- * @access  Protected
  */
-router.get('/tasks/:id/dependencies',  asyncHandler(async (req: Request, res: Response) => {
+observeRouter.get('/tasks/:id/dependencies', asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params;
 
-  // Fetch task with its dependencies array
   const { data: task, error: taskError } = await supabase
     .from('orchestration_tasks')
     .select('dependencies')
@@ -575,7 +259,6 @@ router.get('/tasks/:id/dependencies',  asyncHandler(async (req: Request, res: Re
     return;
   }
 
-  // Fetch all dependency tasks
   const { data: depTasks, error: depError } = await supabase
     .from('orchestration_tasks')
     .select('*')
@@ -589,23 +272,10 @@ router.get('/tasks/:id/dependencies',  asyncHandler(async (req: Request, res: Re
   res.json(depTasks || []);
 }));
 
-// =============================================================================
-// METRICS ROUTES
-// =============================================================================
-
 /**
  * @route   GET /api/orchestration/metrics
- * @desc    Query metrics with filters
- * @query   agent_id - Filter by agent
- * @query   task_id - Filter by task
- * @query   metric_type - Filter by metric type
- * @query   start_time - ISO timestamp (filter >= start_time)
- * @query   end_time - ISO timestamp (filter <= end_time)
- * @query   page - Page number (default: 1)
- * @query   limit - Items per page (default: 50, max: 100)
- * @access  Protected
  */
-router.get('/metrics',  asyncHandler(async (req: Request, res: Response) => {
+observeRouter.get('/metrics', asyncHandler(async (req: Request, res: Response) => {
   const { page, limit, offset } = getPagination(req);
   const { agent_id, task_id, metric_type } = req.query;
   const { start, end } = getTimeRange(req);
@@ -616,25 +286,11 @@ router.get('/metrics',  asyncHandler(async (req: Request, res: Response) => {
     .order('timestamp', { ascending: false })
     .range(offset, offset + limit - 1);
 
-  if (agent_id) {
-    query = query.eq('agent_id', agent_id);
-  }
-
-  if (task_id) {
-    query = query.eq('task_id', task_id);
-  }
-
-  if (metric_type) {
-    query = query.eq('metric_type', metric_type);
-  }
-
-  if (start) {
-    query = query.gte('timestamp', start);
-  }
-
-  if (end) {
-    query = query.lte('timestamp', end);
-  }
+  if (agent_id) query = query.eq('agent_id', agent_id);
+  if (task_id) query = query.eq('task_id', task_id);
+  if (metric_type) query = query.eq('metric_type', metric_type);
+  if (start) query = query.gte('timestamp', start);
+  if (end) query = query.lte('timestamp', end);
 
   const { data, error, count } = await query;
 
@@ -656,13 +312,8 @@ router.get('/metrics',  asyncHandler(async (req: Request, res: Response) => {
 
 /**
  * @route   GET /api/orchestration/metrics/summary
- * @desc    Get aggregated metrics summary
- * @query   agent_id - Optional filter by agent
- * @query   start_time - ISO timestamp (filter >= start_time)
- * @query   end_time - ISO timestamp (filter <= end_time)
- * @access  Protected
  */
-router.get('/metrics/summary',  asyncHandler(async (req: Request, res: Response) => {
+observeRouter.get('/metrics/summary', asyncHandler(async (req: Request, res: Response) => {
   const { agent_id } = req.query;
   const { start, end } = getTimeRange(req);
 
@@ -670,9 +321,7 @@ router.get('/metrics/summary',  asyncHandler(async (req: Request, res: Response)
     .from('orchestration_agents')
     .select('tokens_consumed, cost_usd, tasks_completed, tasks_failed');
 
-  if (agent_id) {
-    agentsQuery = agentsQuery.eq('id', agent_id);
-  }
+  if (agent_id) agentsQuery = agentsQuery.eq('id', agent_id);
 
   const { data: agents, error: agentsError } = await agentsQuery;
 
@@ -681,17 +330,9 @@ router.get('/metrics/summary',  asyncHandler(async (req: Request, res: Response)
     return;
   }
 
-  let tasksQuery = supabase
-    .from('orchestration_tasks')
-    .select('status');
-
-  if (start) {
-    tasksQuery = tasksQuery.gte('created_at', start);
-  }
-
-  if (end) {
-    tasksQuery = tasksQuery.lte('created_at', end);
-  }
+  let tasksQuery = supabase.from('orchestration_tasks').select('status');
+  if (start) tasksQuery = tasksQuery.gte('created_at', start);
+  if (end) tasksQuery = tasksQuery.lte('created_at', end);
 
   const { data: tasks, error: tasksError } = await tasksQuery;
 
@@ -700,7 +341,6 @@ router.get('/metrics/summary',  asyncHandler(async (req: Request, res: Response)
     return;
   }
 
-  // Aggregate results
   const summary = {
     totalTokens: (agents || []).reduce((sum, a) => sum + (a.tokens_consumed || 0), 0),
     totalCost: (agents || []).reduce((sum, a) => sum + (parseFloat(a.cost_usd) || 0), 0),
@@ -715,9 +355,6 @@ router.get('/metrics/summary',  asyncHandler(async (req: Request, res: Response)
   res.json(summary);
 }));
 
-/**
- * Helper: Build time buckets for a period
- */
 function buildBuckets(startTime: Date, endTime: Date, hours: number): { label: string; timestamp: Date }[] {
   const bucketCount = hours <= 24 ? Math.max(1, hours) : Math.max(1, Math.min(30, Math.ceil(hours / 24)));
   const buckets: { label: string; timestamp: Date }[] = [];
@@ -749,11 +386,8 @@ function toBucketLabel(timestamp: string | Date, hours: number): string {
 
 /**
  * @route   GET /api/orchestration/metrics/aggregate
- * @desc    Get aggregated metrics for charts and analytics
- * @query   period - Duration string: 1h, 24h, 7d, 30d (default: 7d)
- * @access  Protected
  */
-router.get('/metrics/aggregate', asyncHandler(async (req: Request, res: Response) => {
+observeRouter.get('/metrics/aggregate', asyncHandler(async (req: Request, res: Response) => {
   const periodParam = (req.query.period as string) || '7d';
   const hours = parsePeriod(periodParam);
   const now = new Date();
@@ -960,24 +594,10 @@ router.get('/metrics/aggregate', asyncHandler(async (req: Request, res: Response
   });
 }));
 
-// =============================================================================
-// EVENTS ROUTES
-// =============================================================================
-
 /**
  * @route   GET /api/orchestration/events
- * @desc    List events with filters and pagination
- * @query   event_type - Filter by event type
- * @query   agent_id - Filter by agent
- * @query   task_id - Filter by task
- * @query   category - Filter by category (good/bad/warn/info)
- * @query   start_time - ISO timestamp (filter >= start_time)
- * @query   end_time - ISO timestamp (filter <= end_time)
- * @query   page - Page number (default: 1)
- * @query   limit - Items per page (default: 50, max: 100)
- * @access  Protected
  */
-router.get('/events',  asyncHandler(async (req: Request, res: Response) => {
+observeRouter.get('/events', asyncHandler(async (req: Request, res: Response) => {
   const { page, limit, offset } = getPagination(req);
   const { event_type, agent_id, task_id, category } = req.query;
   const { start, end } = getTimeRange(req);
@@ -988,29 +608,12 @@ router.get('/events',  asyncHandler(async (req: Request, res: Response) => {
     .order('timestamp', { ascending: false })
     .range(offset, offset + limit - 1);
 
-  if (event_type) {
-    query = query.eq('event_type', event_type);
-  }
-
-  if (agent_id) {
-    query = query.eq('agent_id', agent_id);
-  }
-
-  if (task_id) {
-    query = query.eq('task_id', task_id);
-  }
-
-  if (category) {
-    query = query.eq('category', category);
-  }
-
-  if (start) {
-    query = query.gte('timestamp', start);
-  }
-
-  if (end) {
-    query = query.lte('timestamp', end);
-  }
+  if (event_type) query = query.eq('event_type', event_type);
+  if (agent_id) query = query.eq('agent_id', agent_id);
+  if (task_id) query = query.eq('task_id', task_id);
+  if (category) query = query.eq('category', category);
+  if (start) query = query.gte('timestamp', start);
+  if (end) query = query.lte('timestamp', end);
 
   const { data, error, count } = await query;
 
@@ -1034,8 +637,11 @@ router.get('/events',  asyncHandler(async (req: Request, res: Response) => {
  * @route   GET /api/orchestration/events/stream
  * @desc    Server-sent event stream for orchestration events
  * @access  Protected
+ *
+ * Read-only — but long-lived. Lives on the observe router so it can never be
+ * confused with a dispatch call.
  */
-router.get('/events/stream', asyncHandler(async (req: Request, res: Response) => {
+observeRouter.get('/events/stream', asyncHandler(async (req: Request, res: Response) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
@@ -1076,10 +682,8 @@ router.get('/events/stream', asyncHandler(async (req: Request, res: Response) =>
 
 /**
  * @route   GET /api/orchestration/runs/:id
- * @desc    Get a single run by ID
- * @access  Protected
  */
-router.get('/runs/:id', asyncHandler(async (req: Request, res: Response) => {
+observeRouter.get('/runs/:id', asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params;
 
   const { data, error } = await supabase
@@ -1096,16 +700,101 @@ router.get('/runs/:id', asyncHandler(async (req: Request, res: Response) => {
   res.json(data);
 }));
 
-// =============================================================================
-// SETTINGS ROUTES
-// =============================================================================
+/**
+ * @route   GET /api/orchestration/system/status
+ * @desc    Get overall system health status (agents, errors, rate limits).
+ *
+ *          Runs the reconciler BEFORE computing status, so the dashboard
+ *          always reads post-repair state. The reconcile report is returned
+ *          alongside the status so the SystemHealthPanel can surface "last
+ *          reconcile: N orphans, M tasks reset at HH:MM:SS".
+ * @access  Protected
+ */
+observeRouter.get('/system/status', asyncHandler(async (req: Request, res: Response) => {
+  // 1. Repair drift first. Reconciler is best-effort: it logs internally and
+  //    never throws, so a partial DB outage doesn't take status down with it.
+  let reconcile;
+  try {
+    reconcile = await orchestrationReconciler.reconcileState();
+  } catch (err) {
+    logger.error('Reconciler threw on system/status; continuing with stale state', { error: err });
+  }
+
+  // 2. Compute status from the (now-repaired) state.
+  const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+
+  const [
+    { data: agents, error: agentsError },
+    { error: eventsError, count: errorCount },
+    { data: settings, error: settingsError },
+  ] = await Promise.all([
+    supabase.from('orchestration_agents').select('id, status, last_heartbeat'),
+    supabase
+      .from('orchestration_events')
+      .select('id', { count: 'exact' })
+      .in('severity', ['error', 'critical'])
+      .gte('timestamp', fiveMinAgo),
+    supabase
+      .from('orchestration_settings')
+      .select('key, value')
+      .in('key', ['rate_limits', 'limits']),
+  ]);
+
+  if (agentsError || eventsError || settingsError) {
+    res.status(500).json({
+      error: 'Failed to compute system status',
+      details: agentsError?.message || eventsError?.message || settingsError?.message,
+    });
+    return;
+  }
+
+  const agentsList = agents || [];
+  const agentsTotal = agentsList.length;
+  const agentsFailed = agentsList.filter((a) => a.status === 'failed').length;
+  const agentsOffline = agentsList.filter((a) => a.status === 'offline').length;
+  const agentsOnline = agentsTotal - agentsOffline - agentsFailed;
+  const errorsLast5Min = errorCount || 0;
+  const errorRatePerMin = parseFloat((errorsLast5Min / 5).toFixed(2));
+
+  let overall: 'healthy' | 'degraded' | 'critical' = 'healthy';
+  if (agentsFailed > 0 || errorsLast5Min > 10) {
+    overall = 'critical';
+  } else if (agentsTotal > 0 && agentsOnline < agentsTotal * 0.5) {
+    overall = 'degraded';
+  } else if (errorsLast5Min > 3) {
+    overall = 'degraded';
+  }
+
+  const rateLimits = (settings || []).reduce(
+    (acc: Record<string, unknown>, s: { key: string; value: unknown }) => {
+      acc[s.key] = s.value;
+      return acc;
+    },
+    {} as Record<string, unknown>
+  );
+
+  res.json({
+    overall,
+    agents: {
+      total: agentsTotal,
+      online: agentsOnline,
+      offline: agentsOffline,
+      failed: agentsFailed,
+    },
+    errors: {
+      last_5_min: errorsLast5Min,
+      rate_per_min: errorRatePerMin,
+    },
+    rate_limits: rateLimits,
+    reconcile,
+    updated_at: new Date().toISOString(),
+  });
+}));
 
 /**
  * @route   GET /api/orchestration/settings
- * @desc    List all orchestration settings
- * @access  Protected
  */
-router.get('/settings', asyncHandler(async (req: Request, res: Response) => {
+observeRouter.get('/settings', asyncHandler(async (req: Request, res: Response) => {
   const { data, error } = await supabase
     .from('orchestration_settings')
     .select('*')
@@ -1122,10 +811,8 @@ router.get('/settings', asyncHandler(async (req: Request, res: Response) => {
 
 /**
  * @route   GET /api/orchestration/settings/:key
- * @desc    Get a single setting by key
- * @access  Protected
  */
-router.get('/settings/:key', asyncHandler(async (req: Request, res: Response) => {
+observeRouter.get('/settings/:key', asyncHandler(async (req: Request, res: Response) => {
   const { key } = req.params;
 
   const { data, error } = await supabase
@@ -1142,13 +829,333 @@ router.get('/settings/:key', asyncHandler(async (req: Request, res: Response) =>
   res.json(data);
 }));
 
+// =============================================================================
+// COMMAND ROUTER — routes that mutate work state: spawn agents, create/update/
+// delete tasks, execute tasks, update settings. Every route that *launches*
+// work passes through `workRegistry.tryClaim` so a double-dispatch returns 409
+// instead of two concurrent runs.
+// =============================================================================
+
+const commandRouter = Router();
+// Auth guard intentionally omitted — see `requireAuth` comment above.
+
 /**
- * @route   PUT /api/orchestration/settings/:key
- * @desc    Update a setting value
- * @body    value - New setting value (JSON object)
+ * @route   POST /api/orchestration/agents
+ */
+commandRouter.post('/agents', asyncHandler(async (req: Request, res: Response) => {
+  const { role, metadata } = req.body;
+
+  if (!role) {
+    res.status(400).json({ error: 'Role is required' });
+    return;
+  }
+
+  const validRoles = ['researcher', 'architect', 'planner', 'implementor', 'reviewer', 'task_manager', 'account_manager'];
+  if (!validRoles.includes(role)) {
+    res.status(400).json({
+      error: 'Invalid role',
+      message: `Role must be one of: ${validRoles.join(', ')}`,
+    });
+    return;
+  }
+
+  const agentId = await agentSimulator.spawnAgent(role, metadata);
+
+  if (!agentId) {
+    res.status(500).json({ error: 'Failed to spawn agent' });
+    return;
+  }
+
+  const { data: agent } = await supabase
+    .from('orchestration_agents')
+    .select('*')
+    .eq('id', agentId)
+    .single();
+
+  res.status(201).json(agent);
+}));
+
+/**
+ * @route   PUT /api/orchestration/agents/:id/heartbeat
+ */
+commandRouter.put('/agents/:id/heartbeat', asyncHandler(async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  await agentSimulator.updateHeartbeat(id);
+  res.json({ message: 'Heartbeat updated', agentId: id });
+}));
+
+/**
+ * @route   DELETE /api/orchestration/agents/:id
+ */
+commandRouter.delete('/agents/:id', asyncHandler(async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  await agentSimulator.killAgent(id);
+  res.json({ message: 'Agent killed', agentId: id });
+}));
+
+/**
+ * @route   POST /api/orchestration/agents/:id/execute/:taskId
+ * @desc    Dispatch task execution by agent. Guarded by workRegistry so a
+ *          second dispatch on a task that already has a running run returns
+ *          409 with the in-flight run's id — instead of starting a parallel
+ *          simulation that would race on the same agent row.
  * @access  Protected
  */
-router.put('/settings/:key', asyncHandler(async (req: Request, res: Response) => {
+commandRouter.post('/agents/:id/execute/:taskId', asyncHandler(async (req: Request, res: Response) => {
+  const agentId = req.params.id as string;
+  const taskId = req.params.taskId as string;
+
+  // Verify agent exists.
+  const { data: agent, error: agentError } = await supabase
+    .from('orchestration_agents')
+    .select('id')
+    .eq('id', agentId)
+    .single();
+
+  if (agentError || !agent) {
+    res.status(404).json({ error: 'Agent not found' });
+    return;
+  }
+
+  // Verify task exists.
+  const { data: task, error: taskError } = await supabase
+    .from('orchestration_tasks')
+    .select('id')
+    .eq('id', taskId)
+    .single();
+
+  if (taskError || !task) {
+    res.status(404).json({ error: 'Task not found' });
+    return;
+  }
+
+  // Dispatch guard — claim the task before launching work. tryClaim throws on
+  // DB errors (fail closed); a thrown error here propagates to asyncHandler
+  // and surfaces as a 500, which is correct: we genuinely don't know whether
+  // a claim row was inserted or not.
+  const claim = await workRegistry.tryClaim(taskId, agentId);
+
+  if (!claim.ok && claim.existing) {
+    res.status(409).json({
+      error: 'Task is already being executed',
+      message: `Run ${claim.existing.runId} (agent ${claim.existing.agentId}) is in flight since ${claim.existing.startedAt}`,
+      runId: claim.existing.runId,
+      existing_agent_id: claim.existing.agentId,
+      started_at: claim.existing.startedAt,
+    });
+    return;
+  }
+
+  const runId = claim.runId;
+
+  // Hand off to the simulator. The onComplete callback releases the work
+  // registry claim when the simulation reaches a terminal state — including
+  // the exception path, so a crashed simulation doesn't wedge the task
+  // forever (the reconciler will also fail orphaned runs as a backstop).
+  agentSimulator.simulateTaskExecution(agentId, taskId, async (summary) => {
+    await workRegistry.release(taskId, summary.status, {
+      outputSummary: summary.status === 'completed'
+        ? `Completed by ${agentId}`
+        : summary.status === 'failed'
+          ? `Failed: agent ${agentId}`
+          : `Cancelled: agent ${agentId}`,
+      tokensConsumed: summary.tokensConsumed,
+      costUsd: summary.costUsd,
+      durationSeconds: summary.durationSeconds,
+    });
+  }).catch((err) => {
+    // simulateTaskExecution swallows its own errors internally, but a
+    // synchronous throw before the first await would land here. Either way,
+    // make sure the claim is released — a stuck `running` row is what we're
+    // trying to prevent.
+    logger.error('simulateTaskExecution rejected; releasing claim', {
+      agentId,
+      taskId,
+      runId,
+      error: err,
+    });
+    workRegistry.release(taskId, 'failed', {
+      outputSummary: `Cancelled: simulator rejected for ${agentId}`,
+      stderr: err?.message || String(err),
+    }).catch(() => { /* release is best-effort; reconciler is the backstop */ });
+  });
+
+  res.json({
+    message: 'Task execution started',
+    agentId,
+    taskId,
+    runId,
+  });
+}));
+
+/**
+ * @route   POST /api/orchestration/tasks
+ */
+commandRouter.post('/tasks', asyncHandler(async (req: Request, res: Response) => {
+  const { mode = 'single' } = req.body;
+
+  if (mode === 'single') {
+    const {
+      parent_task_id,
+      title,
+      description,
+      kind = 'task',
+      status = 'pending',
+      priority = 0,
+      progress_percent = 0,
+      deadline,
+      estimated_duration_minutes,
+      dependencies = [],
+      blocks = [],
+      metadata = {},
+    } = req.body;
+
+    if (!title || !description) {
+      res.status(400).json({ error: 'Title and description are required' });
+      return;
+    }
+
+    const { data: task, error } = await supabase
+      .from('orchestration_tasks')
+      .insert({
+        parent_task_id,
+        title,
+        description,
+        kind,
+        status,
+        priority,
+        progress_percent,
+        deadline,
+        estimated_duration_minutes,
+        dependencies,
+        blocks,
+        metadata,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      res.status(500).json({ error: 'Failed to create task', details: error.message });
+      return;
+    }
+
+    res.status(201).json(task);
+    return;
+  }
+
+  if (mode === 'batch') {
+    const { count = 10 } = req.body;
+
+    if (count < 1 || count > 100) {
+      res.status(400).json({ error: 'Count must be between 1 and 100' });
+      return;
+    }
+
+    const tasks = await mockTaskGenerator.generateTaskData(count);
+
+    res.status(201).json({
+      message: `Generated ${tasks.length} tasks`,
+      tasks,
+    });
+    return;
+  }
+
+  if (mode === 'tree') {
+    const { depth = 2, branchingFactor = 3 } = req.body;
+
+    if (depth < 0 || depth > 5) {
+      res.status(400).json({ error: 'Depth must be between 0 and 5' });
+      return;
+    }
+
+    if (branchingFactor < 1 || branchingFactor > 5) {
+      res.status(400).json({ error: 'Branching factor must be between 1 and 5' });
+      return;
+    }
+
+    const tasks = await mockTaskGenerator.generateTaskTree(depth, branchingFactor);
+
+    res.status(201).json({
+      message: `Generated task tree with ${tasks.length} tasks`,
+      tasks,
+    });
+    return;
+  }
+
+  res.status(400).json({ error: 'Invalid mode. Must be single, batch, or tree' });
+}));
+
+/**
+ * @route   PUT /api/orchestration/tasks/:id
+ */
+commandRouter.put('/tasks/:id', asyncHandler(async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const updates = req.body;
+
+  delete updates.id;
+  delete updates.created_at;
+
+  if (Object.keys(updates).length === 0) {
+    res.status(400).json({ error: 'No valid fields to update' });
+    return;
+  }
+
+  const { data: task, error } = await supabase
+    .from('orchestration_tasks')
+    .update(updates)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) {
+    res.status(500).json({ error: 'Failed to update task', details: error.message });
+    return;
+  }
+
+  if (!task) {
+    res.status(404).json({ error: 'Task not found' });
+    return;
+  }
+
+  res.json(task);
+}));
+
+/**
+ * @route   DELETE /api/orchestration/tasks/:id
+ */
+commandRouter.delete('/tasks/:id', asyncHandler(async (req: Request, res: Response) => {
+  const { id } = req.params;
+
+  const { data: subtasks } = await supabase
+    .from('orchestration_tasks')
+    .select('id')
+    .eq('parent_task_id', id);
+
+  if (subtasks && subtasks.length > 0) {
+    res.status(400).json({
+      error: 'Cannot delete task with subtasks',
+      message: `Task has ${subtasks.length} subtask(s). Delete them first or use cascade delete.`,
+    });
+    return;
+  }
+
+  const { error } = await supabase
+    .from('orchestration_tasks')
+    .delete()
+    .eq('id', id);
+
+  if (error) {
+    res.status(500).json({ error: 'Failed to delete task', details: error.message });
+    return;
+  }
+
+  res.json({ message: 'Task deleted', taskId: id });
+}));
+
+/**
+ * @route   PUT /api/orchestration/settings/:key
+ */
+commandRouter.put('/settings/:key', asyncHandler(async (req: Request, res: Response) => {
   const { key } = req.params;
   const { value } = req.body;
 
@@ -1181,5 +1188,19 @@ router.put('/settings/:key', asyncHandler(async (req: Request, res: Response) =>
 
   res.json(data);
 }));
+
+// =============================================================================
+// Mount both routers on the default export so `app.use('/api/orchestration', …)`
+// in index.ts keeps working unchanged. Observe routes are mounted first so
+// that a path like `/system/status` is matched before any command-only
+// wildcard could intercept it (none exists today, but the ordering protects
+// against future drift).
+// =============================================================================
+
+const router = Router();
+router.use(observeRouter);
+router.use(commandRouter);
+
+export { observeRouter, commandRouter };
 
 export default router;

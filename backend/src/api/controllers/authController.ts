@@ -203,42 +203,20 @@ export class AuthController {
   /**
    * Demo user login - creates demo user if doesn't exist, then logs in
    * POST /api/auth/demo-login
-   *
-   * Note: Uses mock credentials when Supabase is not available (placeholder config)
    */
   async demoLogin(req: Request, res: Response): Promise<void> {
     try {
       const DEMO_EMAIL = 'demo@gaopulse.com';
-      const DEMO_USER_ID = 'demo-user-uuid-12345';
 
       // Check if Supabase is properly configured
       const isSupabaseConfigured = process.env.SUPABASE_URL &&
         !process.env.SUPABASE_URL.includes('placeholder');
 
       if (!isSupabaseConfigured) {
-        // Fallback: Generate mock session for demo purposes
-        logger.info('Using mock demo login (Supabase not configured)');
-
-        const mockSession = {
-          access_token: Buffer.from(JSON.stringify({
-            sub: DEMO_USER_ID,
-            email: DEMO_EMAIL,
-            role: 'authenticated',
-            is_demo_user: true,
-          })).toString('base64'),
-          refresh_token: 'mock-refresh-token',
-          expires_at: Math.floor(Date.now() / 1000) + 3600, // 1 hour from now
-        };
-
-        res.status(200).json({
-          message: 'Demo login successful',
-          user: {
-            id: DEMO_USER_ID,
-            email: DEMO_EMAIL,
-            name: 'Demo User',
-            is_demo_user: true,
-          },
-          session: mockSession,
+        logger.error('Demo login failed: Supabase not configured');
+        res.status(503).json({
+          error: 'Service unavailable',
+          message: 'Authentication service is not configured. Please set up Supabase credentials.',
         });
         return;
       }

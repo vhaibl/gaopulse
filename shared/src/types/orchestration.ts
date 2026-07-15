@@ -667,6 +667,43 @@ export interface UpdateSettingRequest {
 // =============================================================================
 
 /**
+ * Result of the reconciler pass run before the status was computed.
+ *
+ * The dashboard renders this as "Last reconcile: N orphans, M tasks reset at
+ * HH:MM:SS" so operators can see when state was last repaired.
+ *
+ * `reconcile` is optional because old backends didn't return it; the frontend
+ * treats its absence as "reconcile not run yet".
+ */
+export interface ReconcileReport {
+  orphans_recovered: number;
+  tasks_reset: number;
+  in_review_reset: number;
+  runs_failed: number;
+  ran_at: string;
+}
+
+/**
+ * System health status response
+ */
+export interface SystemStatusResponse {
+  overall: 'healthy' | 'degraded' | 'critical';
+  agents: {
+    total: number;
+    online: number;
+    offline: number;
+    failed: number;
+  };
+  errors: {
+    last_5_min: number;
+    rate_per_min: number;
+  };
+  rate_limits: Record<string, any>;
+  reconcile?: ReconcileReport;
+  updated_at: string;
+}
+
+/**
  * Task with populated relationships
  */
 export interface TaskWithRelations extends OrchestrationTask {

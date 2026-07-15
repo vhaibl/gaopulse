@@ -21,9 +21,10 @@ export const createDocumentSchema = z.object({
     .max(255, 'Slug must be less than 255 characters')
     .regex(slugRegex, 'Slug may contain only lowercase letters, digits and hyphens')
     .optional(),
-  content: z
-    .string()
-    .max(MAX_CONTENT_LENGTH, 'Content must be less than 1,000,000 characters'),
+  content: z.preprocess(
+    (val) => val === undefined ? '' : val,
+    z.string().max(MAX_CONTENT_LENGTH, 'Content must be less than 1,000,000 characters')
+  ),
 });
 
 /**

@@ -1,12 +1,25 @@
 'use client';
 
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
+import { motion } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { orchestrationApi } from '@/lib/orchestration-api';
 import { useTask } from '@/hooks/useTask';
 import { useTaskDependencies } from '@/hooks/useTaskDependencies';
 import type { OrchestrationAgent, TaskStatus } from '@gaopulse/shared';
 import './TaskDetailModal.css';
+
+// Code-split the Mermaid-based visualizer (heavy dependency)
+const WorkflowVisualizerPanel = dynamic(
+  () => import('./WorkflowVisualizerPanel').then((m) => m.WorkflowVisualizerPanel),
+  {
+    loading: () => (
+      <div className="workflow-loading">Loading workflow diagram...</div>
+    ),
+    ssr: false,
+  }
+);
 
 export interface TaskDetailModalProps {
   isOpen: boolean;
@@ -29,13 +42,16 @@ export default function TaskDetailModal({
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [editedTitle, setEditedTitle] = useState('');
   const [showDependencies, setShowDependencies] = useState(false);
+  const [showWorkflow, setShowWorkflow] = useState(false);
   const [showMetadata, setShowMetadata] = useState(false);
 
   // Fetch task data
   const { data: task, isLoading: taskLoading, error: taskError } = useTask(taskId, isOpen);
 
-  // Fetch task dependencies
-  const { data: dependencies = [] } = useTaskDependencies(taskId, isOpen && showDependencies);
+  // Fetch task dependencies (also used by WorkflowVisualizerPanel)
+  const depsEnabled = isOpen && !!taskId && (showDependencies || showWorkflow);
+  const { data: dependencies = [], isLoading: depsLoading, error: depsError } =
+    useTaskDependencies(taskId, depsEnabled);
 
   // Fetch assigned agent
   const { data: agentData } = useQuery<{ agent: OrchestrationAgent }, Error>({
@@ -184,8 +200,22 @@ export default function TaskDetailModal({
   const availableAgents = agentsListData?.agents || [];
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-container modal-large" onClick={(e) => e.stopPropagation()}>
+    <motion.div
+      className="modal-backdrop"
+      onClick={onClose}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.15 }}
+    >
+      <motion.div
+        className="modal-container modal-large"
+        onClick={(e) => e.stopPropagation()}
+        initial={{ opacity: 0, scale: 0.95, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 10 }}
+        transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+      >
         <div className="modal-header">
           <div className="task-header-content">
             {isEditingTitle ? (
@@ -377,6 +407,27 @@ export default function TaskDetailModal({
                 )}
               </section>
 
+              {/* Workflow Visualization Section */}
+              <section className="detail-section">
+                <button
+                  className="section-header-button"
+                  onClick={() => setShowWorkflow(!showWorkflow)}
+                >
+                  <h3 className="section-title">Workflow Diagram</h3>
+                  <span className="toggle-icon">{showWorkflow ? '▼' : '▶'}</span>
+                </button>
+                {showWorkflow && (
+                  <WorkflowVisualizerPanel
+                    taskId={task.id}
+                    taskTitle={task.title}
+                    taskStatus={task.status}
+                    dependencies={dependencies}
+                    loading={depsLoading}
+                    error={depsError as Error | null}
+                  />
+                )}
+              </section>
+
               {/* Metadata Section */}
               {Object.keys(task.metadata || {}).length > 0 && (
                 <section className="detail-section">
@@ -433,7 +484,7 @@ export default function TaskDetailModal({
             )}
           </div>
         )}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

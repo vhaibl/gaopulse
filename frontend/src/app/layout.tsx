@@ -63,6 +63,7 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${manrope.variable} ${jetbrainsMono.variable} ${notoSerifSC.variable}`}
+      suppressHydrationWarning
     >
       <head>
         <link rel="icon" href="/favicon.ico" sizes="any" />

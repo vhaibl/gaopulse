@@ -148,6 +148,20 @@ supabase db reset        # Reset database and reapply migrations
 3. Frontend stores session in localStorage
 4. Backend validates token on protected routes
 
+**Sidebar Layout Pattern:**
+
+Both `/orchestration` and `/projects/[id]` use a shared sidebar layout pattern. The sidebar provides persistent navigation across all sub-pages, eliminating the need for per-page headers with "Back to ..." links.
+
+- **`/orchestration`**: `src/app/orchestration/layout.tsx` wraps all orchestration pages with a 240px sidebar (Dashboard, Tasks, Metrics, Cost, Events, Settings). Styles in `orchestration.css`. Includes `AuthGuard` + `AlertBanner`.
+- **`/projects/[id]`**: `src/app/projects/[id]/layout.tsx` wraps all project sub-pages with a 240px sidebar (Overview, Repositories, Issues, Pull Requests, Documents, Agents). Styles in `projects/projects-layout.css`. Includes `AuthGuard` and fetches project name/description for the sidebar header. A "← All Projects" link at the top navigates back to the projects list.
+
+**Key conventions for sidebar-wrapped pages:**
+- Pages must NOT use `min-h-screen` on their root element (the layout's `.orchestration-main` / `.projects-main` handles full-height).
+- Pages must NOT render their own `<header>` with back-navigation links (the sidebar provides navigation).
+- Loading/error states should use `minHeight: '60vh'` instead of `min-h-screen` to avoid double scrollbars.
+- Detail pages (issue detail, PR detail, document editor, version history) may keep a small inline "← Back to ..." link in the content area for convenience, but must not use a full-width `<header>` bar.
+- Auth is handled by the layout's `AuthGuard` component; individual pages do not need their own auth redirect (but may keep it as a fallback).
+
 ### Design System
 
 **Theme:** Defined in `CODEX_DESIGN_GUIDE.md` - strict color palette with CSS variables
@@ -460,21 +474,21 @@ const result = await githubAdapter.validateToken(plain, owner, repo);
 - GitCode: `Authorization: Bearer {token}` OR `PRIVATE-TOKEN: {token}` OR `?access_token={token}`
 
 ### Sprint 3 (Weeks 5-6): Synchronization ⏳
-**Status:** IN PROGRESS (Current Phase)
+**Status:** MOSTLY DONE (backend complete; frontend sync-job management UI and verification gaps remain)
 
 **Deliverables:**
-- [ ] Cache layer implementation (SQLite + Supabase)
-- [ ] On-demand sync engine with ETag support
-- [ ] Rate limit tracking and management
-- [ ] Issue/PR data models and storage
-- [ ] Sync job management system
+- [x] Cache layer implementation (SQLite + Supabase) — `cache.service.ts`
+- [x] On-demand sync engine with ETag support (`issueCache.service.ts` / `prCache.service.ts` / `syncOrchestrator.service.ts`; GitHub ETag/If-None-Match confirmed)
+- [x] Rate limit tracking and management — `rateLimit.service.ts` + `rate_limit_tracker` table
+- [x] Issue/PR data models and storage
+- [ ] Sync job management UI (backend uses `sync_jobs` and an orchestrator, but the frontend only has `GlobalSyncIndicator`, not a list/status/retry/cancel view)
 
 **Key Features:**
 - Cache-first loading: instant display from cache, sync in background
 - On-demand sync: triggered only when user opens Issues/PRs page
-- ETag support: Conditional GET with If-None-Match (GitHub 304 responses don't count against rate limit)
+- ETag support: Conditional GET with If-None-Match (GitHub confirmed; GitCode VERIFIED 2026-07-14 — implemented in `gitcode.adapter.ts`, but in-memory 5-min cache only; SQLite ETag not wired to outgoing header; runtime untested)
 - Rate limit respect: GitHub (5K-15K/hour), GitCode (400/min, 4K/hour)
-- Sync throttling: max once per minute per repository
+- Sync throttling: max once per minute per repository (VERIFIED 2026-07-14 — implemented in `syncThrottle.ts:10,47-58`, invoked at `syncOrchestrator.service.ts:679-701`)
 
 **API Endpoints:**
 - GitHub: `GET /repos/{owner}/{repo}/issues?state=all&per_page=100&page={n}`
@@ -482,15 +496,15 @@ const result = await githubAdapter.validateToken(plain, owner, repo);
 - GitCode: `GET /api/v5/repos/{owner}/{repo}/issues` (needs verification)
 - GitCode: `GET /api/v5/repos/{owner}/{repo}/pulls` (needs verification)
 
-### Sprint 4 (Weeks 7-8): Display & Comments
-**Status:** PLANNED
+### Sprint 4 (Weeks 7-8): Display & Comments ⏳
+**Status:** MOSTLY DONE
 
 **Deliverables:**
-- [ ] Issues list and detail views (aggregated from all project repositories)
-- [ ] PRs list and detail views
-- [ ] Internal commenting system (gaopulse-only, not synced to GitHub/GitCode)
-- [ ] Sync progress indicators
-- [ ] Issue-PR relationship extraction (e.g., "Fixes #123" in PR body)
+- [x] Issues list and detail views with full-text search (GIN indexes)
+- [x] PRs list and detail views with full-text search (GIN indexes)
+- [x] Internal commenting system for issues, PRs, and documents (11 React components)
+- [x] Sync progress indicators — DONE (2026-07-14): `GlobalSyncIndicator` now uses `useSyncJobs` hook (Realtime on `sync_jobs` + 2s polling) showing real job state + repository name; backend `GET /api/repositories/sync-jobs/active` added; migration `026` enabled Realtime on `sync_jobs`
+- [x] Automatic Issue-PR relationship extraction (e.g., "Fixes #123" in PR body) — DONE (2026-07-14): issue-body extraction in `syncIssues` (`issueCache.service.ts:352,408`) AND PR-body extraction in `syncPullRequests` via `extractLinkedIssues` (`prLinkExtractor.ts`) + `createPRIssueRelations` (`issueCache.service.ts`). Both directions now populate `issue_pr_relations` with `ignoreDuplicates`.
 
 **Features:**
 - Filter by: state, repository, labels, author
@@ -499,15 +513,17 @@ const result = await githubAdapter.validateToken(plain, owner, repo);
 - Real-time comment updates via Supabase Realtime or WebSocket
 - Comments visible only to users with repository access
 
-### Sprint 5 (Weeks 9-10): Collaboration
-**Status:** PLANNED
+### Sprint 5 (Weeks 9-10): Collaboration ⏳
+**Status:** PARTIALLY DONE
 
 **Deliverables:**
-- [ ] Project sharing system with email invitations
-- [ ] Role-based access control (owner/editor/viewer)
-- [ ] Document creation and editing (markdown)
-- [ ] Document versioning system
-- [ ] Comment on documents with text selection
+- [ ] Project sharing system with email invitations — no invite-by-email or accept-invite frontend flow exists
+- [x] Role-based access control (owner/editor/viewer) with `project_members` RLS
+- [x] Document creation and editing (markdown)
+- [x] Document versioning system with diff view
+- [x] Comment on documents with text selection — `CommentHighlighter`, `CommentSidebar`, and `TextSelectionHandler` exist; text-offset capture still needs verification
+- [ ] Real-time collaborative editing — no WebSocket/Supabase Realtime subscription is wired into the document editor; editing is asynchronous and versioned only
+- [ ] Conflict detection — `ConflictDialog` exists, but wired conflict-detection logic is unverified
 
 **Roles:**
 - **Owner:** Full control, can delete project, manage members
@@ -522,14 +538,14 @@ const result = await githubAdapter.validateToken(plain, owner, repo);
 - Text selection commenting (stored as JSON: start_offset, end_offset, selected_text)
 
 ### Sprint 6 (Weeks 11-12): Polish & Deploy
-**Status:** PLANNED
+**Status:** NOT STARTED / MINIMAL
 
 **Deliverables:**
-- [ ] UI/UX refinements
-- [ ] Performance optimization
-- [ ] Comprehensive testing and bug fixes
-- [ ] Production deployment (Vercel/Netlify + Railway/Render)
-- [ ] Documentation and user guides
+- [ ] UI/UX refinements — `ThemeToggle` exists, but its connection to the theme attribute is unverified
+- [ ] Performance optimization — minimal use of React.memo and no systematic performance work
+- [ ] Comprehensive testing and bug fixes — no comprehensive backend or frontend test suite for Sprint 3-6 features
+- [ ] Production deployment (Vercel/Netlify + Railway/Render) — no production deployment configs found
+- [ ] Documentation and user guides — no user guides/documentation written
 
 ### Phase 7: Future LLM Integration
 **Status:** ARCHITECTURE PLANNING ONLY
@@ -543,25 +559,30 @@ const result = await githubAdapter.validateToken(plain, owner, repo);
 
 ## Current Implementation Status
 
-**Current Sprint:** Sprint 3 (Synchronization)
+> **Duplication resolved (2026-07-14):** The in-memory mock system (`agentRoutes.ts` + `agentMonitor.service.ts`) has been deleted. `orchestrationRoutes.ts` + `agentSimulator.service.ts` (DB-backed) is now the single canonical source of truth for agent data.
+
+**Current Sprint:** Sprint 4/5 (Sprint 3-4 are mostly done; Sprint 5 remains partially done, and Sprint 6 is not started/minimal)
 
 **Last Completed:**
-- Authentication (Supabase Auth + JWT)
-- Project CRUD with RLS
-- Repository management UI
-- Token validation endpoints
-- Basic caching layer setup
+- Authentication (Supabase Auth + JWT) and DemoUser — Sprint 1
+- Project CRUD with RLS and repository URL parsing — Sprint 1
+- GitHub/GitCode adapters, AES-256 token validation, rate-limit infrastructure, and repository validation UI — Sprint 2
+- Sprint 3 backend: cache, on-demand synchronization, GitHub ETag support, rate-limit tracking, and sync-job persistence
+- Sprint 4 issues/PRs list and detail pages, full-text search, and issue/PR/document comments
+- Sprint 5 role-based access control, document CRUD, versioning/diff view, and text-selection comment UI
 
 **Active Tasks:**
-- Project detail page implementation
-- Repository form validation fixes
-- Synchronization engine development
+- Build a frontend sync-job management view with list, status, retry, and cancel controls (Sprint 3). GitCode ETag support and sync throttling VERIFIED 2026-07-14 (see Open Questions); remaining work is the UI + backend retry/cancel endpoints + wiring SQLite ETag to outgoing If-None-Match.
+- PR-body "Fixes #123" extraction DONE 2026-07-14. Live sync-progress to `sync_jobs` DONE 2026-07-14 (`useSyncJobs` hook + Realtime + `GET /api/repositories/sync-jobs/active` + migration `026`). Remaining: sync-job management UI (list/retry/cancel) + backend retry/cancel endpoints.
+- Implement email invitations and accept-invite flow; real-time collaborative editing; verify text offsets and conflict detection (Sprint 5)
+- Wire and verify dark mode; add systematic performance work, comprehensive Sprint 3-6 tests, deployment configuration, and user guides (Sprint 6)
+- `frontend/src/app/register/page.tsx` has two outstanding TODOs: registration is not wired to the backend API, and demo login is not wired either
 
-**Next Up (Sprint 3):**
-- Issue/PR cache implementation
-- ETag-based conditional requests
-- Rate limit tracking system
-- Sync job management
+**Next Up:**
+- Close the Sprint 3-4 verification and UI gaps before treating those sprints as complete
+- Implement Sprint 5 collaboration gaps: invitation flow and real-time editing architecture
+- Start Sprint 6: dark mode verification, performance optimization, comprehensive tests, deployment configs, and user documentation
+- Resolve the outstanding GitCode, shared-cache, rate-limit-pooling, sync-throttling, and document-collaboration open questions
 
 See `GAOPULSE_DEVELOPMENT_PLAN.md` for full roadmap and detailed specifications.
 
@@ -619,9 +640,9 @@ When working on the orchestration dashboard (`/orchestration` and `/orchestratio
 
 ## Open Questions & Research Needed
 
-1. **GitCode ETag Support:** Does GitCode API support ETag/If-None-Match headers for conditional requests? (Needs verification)
-2. **GitCode Endpoints:** Verify exact endpoints for issues/PRs listing with pagination (Expected: `/api/v5/repos/{owner}/{repo}/issues` and `/pulls`)
-3. **Shared Cache Strategy:** Should multiple users sharing same repository use deduplicated cache?
-4. **Rate Limit Pooling:** For repositories in multiple projects, how to pool rate limits?
-5. **Sync Frequency:** Should we limit how often a user can trigger sync (current plan: max once per minute)?
-6. **Document Collaboration:** Operational Transform vs CRDT for concurrent editing (future Phase 6)?
+1. **GitCode ETag Support:** ✅ RESOLVED (2026-07-14 code audit): ETag/If-None-Match is implemented in `gitcode.adapter.ts` (send at :178, 304 handling at :219-235, ETag caching at :712-729), mirroring GitHub. Caveat: adapter cache is in-memory (5-min TTL); the SQLite-persisted ETag is NOT wired into the outgoing If-None-Match header. Whether the GitCode API actually returns ETag headers at runtime remains untested.
+2. **GitCode Endpoints:** Verify exact endpoints for issues/PRs listing with pagination (Expected: `/api/v5/repos/{owner}/{repo}/issues` and `/pulls`; still unverified.)
+3. **Shared Cache Strategy:** Should multiple users sharing same repository use deduplicated cache? (No decision documented.)
+4. **Rate Limit Pooling:** For repositories in multiple projects, how to pool rate limits? (Not implemented.)
+5. **Sync Frequency:** ✅ RESOLVED (2026-07-14 code audit): Throttling is implemented in `backend/src/utils/syncThrottle.ts:10,47-58` (60s/repo cooldown, `force` bypass, fail-open), invoked at `syncOrchestrator.service.ts:679-701`.
+6. **Document Collaboration:** Operational Transform vs CRDT for concurrent editing (future Phase 6)? (No architecture decision; this blocks real-time editing in Sprint 5.)

@@ -1,6 +1,5 @@
 import { Response } from 'express';
 import { getAnonClient } from '../config/db';
-import jwt from 'jsonwebtoken';
 import { logger } from '../utils/logger';
 
 // Use anon client for auth operations (Supabase Auth API doesn't require user context)
@@ -31,18 +30,7 @@ export interface SignInData {
   password: string;
 }
 
-export interface JWTPayload {
-  userId: string;
-  email: string;
-  role?: string;
-  iat?: number;
-  exp?: number;
-}
-
 // Configuration
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '1h';
-const REFRESH_TOKEN_EXPIRES_IN = process.env.REFRESH_TOKEN_EXPIRES_IN || '7d';
 const COOKIE_DOMAIN = process.env.COOKIE_DOMAIN;
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
@@ -220,174 +208,6 @@ export class AuthService {
     } catch (err) {
       logger.error('Unexpected error getting user from token', { error: err });
       return { user: null, error: 'An unexpected error occurred' };
-    }
-  }
-
-  /**
-   * Verify JWT token (custom JWT, not Supabase token)
-   */
-  static verifyJWT(token: string): JWTPayload | null {
-    try {
-      const decoded = jwt.verify(token, JWT_SECRET) as JWTPayload;
-      return decoded;
-    } catch (err) {
-      logger.error('JWT verification failed', { error: err });
-      return null;
-    }
-  }
-
-  /**
-   * Generate custom JWT token
-   */
-  static generateJWT(payload: Omit<JWTPayload, 'iat' | 'exp'>): string {
-    return jwt.sign(payload, JWT_SECRET, {
-      expiresIn: JWT_EXPIRES_IN,
-    } as jwt.SignOptions);
-  }
-
-  /**
-   * Generate custom refresh token
-   */
-  static generateRefreshToken(payload: Omit<JWTPayload, 'iat' | 'exp'>): string {
-    return jwt.sign(payload, JWT_SECRET, {
-      expiresIn: REFRESH_TOKEN_EXPIRES_IN,
-    } as jwt.SignOptions);
-  }
-
-  /**
-   * Set auth cookies on response
-   */
-  static setAuthCookies(res: Response, tokens: AuthTokens): void {
-    res.cookie('accessToken', tokens.accessToken, {
-      ...COOKIE_OPTIONS,
-      maxAge: tokens.expiresIn * 1000, // Convert to milliseconds
-    });
-
-    res.cookie('refreshToken', tokens.refreshToken, COOKIE_OPTIONS);
-
-    logger.debug('Auth cookies set successfully');
-  }
-
-  /**
-   * Clear auth cookies
-   */
-  static clearAuthCookies(res: Response): void {
-    res.clearCookie('accessToken', {
-      ...COOKIE_OPTIONS,
-      maxAge: 0,
-    });
-
-    res.clearCookie('refreshToken', {
-      ...COOKIE_OPTIONS,
-      maxAge: 0,
-    });
-
-    logger.debug('Auth cookies cleared');
-  }
-
-  /**
-   * Update user metadata
-   * @param userId - User ID (currently unused as Supabase uses session context)
-   * @param metadata - Metadata to update
-   */
-  static async updateUserMetadata(
-    userId: string, // eslint-disable-line @typescript-eslint/no-unused-vars
-    metadata: Record<string, any>
-  ): Promise<{ user: AuthUser | null; error: string | null }> {
-    try {
-      const { data, error } = await supabase.auth.updateUser({
-        data: metadata,
-      });
-
-      if (error) {
-        logger.error('Update user metadata error', { error: error.message });
-        return { user: null, error: error.message };
-      }
-
-      if (!data.user) {
-        return { user: null, error: 'Failed to update user' };
-      }
-
-      const user: AuthUser = {
-        id: data.user.id,
-        email: data.user.email!,
-        role: data.user.role,
-        metadata: data.user.user_metadata,
-      };
-
-      logger.info('User metadata updated', { userId: user.id });
-      return { user, error: null };
-    } catch (err) {
-      logger.error('Unexpected error updating user metadata', { error: err });
-      return { user: null, error: 'An unexpected error occurred' };
-    }
-  }
-
-  /**
-   * Reset password request
-   */
-  static async resetPasswordRequest(email: string): Promise<{ error: string | null }> {
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${process.env.FRONTEND_URL}/auth/reset-password`,
-      });
-
-      if (error) {
-        logger.error('Password reset request error', { error: error.message });
-        return { error: error.message };
-      }
-
-      logger.info('Password reset email sent', { email });
-      return { error: null };
-    } catch (err) {
-      logger.error('Unexpected error during password reset request', { error: err });
-      return { error: 'An unexpected error occurred' };
-    }
-  }
-
-  /**
-   * Update password
-   */
-  static async updatePassword(newPassword: string): Promise<{ error: string | null }> {
-    try {
-      const { error } = await supabase.auth.updateUser({
-        password: newPassword,
-      });
-
-      if (error) {
-        logger.error('Password update error', { error: error.message });
-        return { error: error.message };
-      }
-
-      logger.info('Password updated successfully');
-      return { error: null };
-    } catch (err) {
-      logger.error('Unexpected error during password update', { error: err });
-      return { error: 'An unexpected error occurred' };
-    }
-  }
-
-  /**
-   * Verify email with OTP
-   */
-  static async verifyOTP(email: string, token: string, type: 'signup' | 'email'): Promise<{ error: string | null }> {
-    try {
-      const { error } = await supabase.auth.verifyOtp({
-        email,
-        token,
-        type,
-      });
-
-      if (error) {
-        logger.error('OTP verification error', { error: error.message });
-        return { error: error.message };
-      }
-
-      logger.info('OTP verified successfully', { email });
-      return { error: null };
-    } catch (err) {
-      logger.error('Unexpected error during OTP verification', { error: err });
-      return { error: 'An unexpected error occurred' };
     }
   }
 

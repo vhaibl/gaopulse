@@ -552,24 +552,29 @@ llm_suggestions:
 - [x] On-demand sync engine with ETag support
 - [x] Rate limit tracking and management
 - [x] Issue/PR data models and storage
+- [ ] Sync job management UI (list/retry/cancel) — not implemented; only a simple GlobalSyncIndicator exists, no job management view
+- Note: GitCode ETag/If-None-Match support is unverified (not confirmed in `gitcode.adapter.ts`); sync throttling (max once per minute per repository) in `syncOrchestrator.service.ts` is also unverified
 
 ### Sprint 4 (Weeks 7-8): Display & Comments
 - [x] Issues list and detail views
 - [x] PRs list and detail views
 - [x] Internal commenting system
 - [x] Sync progress indicators
+- Note: automatic extraction of "Fixes #123"-style issue-PR references from PR body during sync is unverified — likely manual-only, not automatic; the sync progress indicator component exists, but whether it is fully wired to live sync progress is also unverified
 
 ### Sprint 5 (Weeks 9-10): Collaboration
-- [x] Project sharing system
+- [ ] Project sharing system — no invite-by-email UI/flow implemented
 - [x] Document creation and editing
 - [x] Document versioning
 - [x] Comment on documents
+- [ ] Real-time collaborative editing — not implemented (async/versioned only, no WebSocket/Supabase Realtime wired into the editor)
 
 ### Sprint 6 (Week 11-12): Polish & Deploy
-- [x] UI/UX refinements
-- [x] Performance optimization
-- [x] Testing and bug fixes
-- [x] Deployment to production
+- [ ] UI/UX refinements
+- [ ] Performance optimization
+- [ ] Testing and bug fixes
+- [ ] Deployment to production
+- Note: dark mode (ThemeToggle exists but its wiring to the theme attribute is unverified), production deployment configs, and user documentation are all missing; test coverage for Sprint 3-6 features is effectively zero
 
 ---
 
@@ -623,12 +628,14 @@ llm_suggestions:
 
 ## Open Questions & Research Needed
 
-1. **GitCode ETag Support:** Does GitCode API support ETag/If-None-Match headers for conditional requests?
-2. **GitCode Endpoints:** Verify exact endpoints for issues/PRs listing with pagination
-3. **Shared Cache Strategy:** Should multiple users sharing same repository use deduplicated cache?
-4. **Rate Limit Pooling:** For repositories in multiple projects, how to pool rate limits?
-5. **Sync Frequency:** Should we limit how often a user can trigger sync (e.g., max once per minute)?
-6. **Document Collaboration:** Operational Transform vs CRDT for concurrent editing (future)?
+**Status (per latest code audit, 2026-07-14): questions 1 and 5 are RESOLVED; others remain open.**
+
+1. **GitCode ETag Support:** ✅ RESOLVED (2026-07-14): ETag/If-None-Match is implemented in `gitcode.adapter.ts` (send at :178, 304 handling at :219-235, ETag caching at :712-729), mirroring GitHub. Caveat: adapter cache is in-memory (5-min TTL); SQLite-persisted ETag not wired to outgoing If-None-Match header; runtime (whether GitCode API returns ETag headers) untested.
+2. **GitCode Endpoints:** Verify exact endpoints for issues/PRs listing with pagination — Unresolved.
+3. **Shared Cache Strategy:** Should multiple users sharing same repository use deduplicated cache? — Unresolved, no decision documented.
+4. **Rate Limit Pooling:** For repositories in multiple projects, how to pool rate limits? — Unresolved, not implemented.
+5. **Sync Frequency:** ✅ RESOLVED (2026-07-14): Throttling is implemented in `backend/src/utils/syncThrottle.ts:10,47-58` (60s/repo cooldown, `force` bypass, fail-open), invoked at `syncOrchestrator.service.ts:679-701`.
+6. **Document Collaboration:** Operational Transform vs CRDT for concurrent editing (future)? — Unresolved, no architecture decision made; this blocks real-time editing in Sprint 5.
 
 ---
 

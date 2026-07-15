@@ -66,9 +66,16 @@ export async function middleware(request: NextRequest) {
 
   // IMPORTANT: Call getUser() to validate session
   // This refreshes the session if needed and sets updated cookies
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  let user: import('@supabase/supabase-js').User | null = null;
+  try {
+    const result = await supabase.auth.getUser();
+    user = result.data.user;
+  } catch (err) {
+    // If Supabase Auth is unreachable, treat as unauthenticated rather than
+    // silently allowing access. The client-side guard in the layout will also
+    // catch this case.
+    console.warn('Auth check failed in middleware:', err);
+  }
 
   const pathname = request.nextUrl.pathname;
 
