@@ -158,7 +158,7 @@ export default function ProjectDetailPage() {
         </Link>
 
         <Link
-          href="/orchestration"
+          href={`/projects/${projectId}/agents`}
           className="block p-6 rounded-lg border hover:shadow-lg transition-shadow"
           style={{ background: 'var(--surface)', borderColor: 'var(--border)', boxShadow: 'var(--shadow)' }}
         >

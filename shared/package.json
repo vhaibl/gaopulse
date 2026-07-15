@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
+    "lint": "echo 'No linting configured for shared workspace'",
     "clean": "rm -rf dist node_modules"
   },
   "dependencies": {

@@ -116,7 +116,7 @@ export default function ProjectLayout({ children }: ProjectLayoutProps) {
           <ProjectNavLink href={`/projects/${projectId}/documents`}>
             Documents
           </ProjectNavLink>
-          <ProjectNavLink href="/orchestration">
+          <ProjectNavLink href={`/projects/${projectId}/agents`}>
             Agents
           </ProjectNavLink>
         </nav>

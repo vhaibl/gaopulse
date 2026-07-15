@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/Button';
 import CreateProjectModal from '@/components/CreateProjectModal';
+import './[id]/project-layout.css';
 
 interface Project {
   id: string;
@@ -15,6 +16,7 @@ interface Project {
 
 export default function ProjectsPage() {
   const router = useRouter();
+  const pathname = usePathname();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
@@ -28,7 +30,7 @@ export default function ProjectsPage() {
     try {
       const { supabase } = await import('@/lib/supabase');
       const { data: { session } } = await supabase.auth.getSession();
-      
+
       if (!session) {
         router.push('/login');
         return;
@@ -81,6 +83,13 @@ export default function ProjectsPage() {
     }
   };
 
+  const handleLogout = async () => {
+    const { supabase } = await import('@/lib/supabase');
+    await supabase.auth.signOut();
+    localStorage.removeItem('auth_token');
+    router.push('/login');
+  };
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -93,11 +102,36 @@ export default function ProjectsPage() {
   }
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
+    <div className="project-layout">
+      <aside className="project-sidebar">
+        <div className="project-sidebar-header">
+          <h2 className="project-sidebar-title">GaoPulse</h2>
+          <p className="project-sidebar-description">{user?.email}</p>
+        </div>
+        <nav className="project-sidebar-nav">
+          <Link
+            href="/projects"
+            className={`project-nav-link ${pathname === '/projects' ? 'active' : ''}`}
+          >
+            Projects
+          </Link>
+          <Link
+            href="/orchestration"
+            className={`project-nav-link ${pathname?.startsWith('/orchestration') ? 'active' : ''}`}
+          >
+            Orchestration
+          </Link>
+          <button
+            onClick={handleLogout}
+            className="project-nav-link text-left"
+            style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+          >
+            Logout
+          </button>
+        </nav>
+      </aside>
 
-
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="project-main">
         <div className="mb-6 flex items-center justify-between">
           <div>
             <h2 className="text-3xl font-bold" style={{ color: 'var(--text-primary)' }}>

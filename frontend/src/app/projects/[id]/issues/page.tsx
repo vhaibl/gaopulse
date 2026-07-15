@@ -99,10 +99,10 @@ export default function IssuesPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-8">
         <div className="flex items-center gap-3">
           <div>
-            <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
+            <h1 className="text-3xl font-bold" style={{ color: 'var(--text-primary)' }}>
               Issues
             </h1>
           </div>
@@ -127,11 +127,12 @@ export default function IssuesPage() {
           {isSyncing ? 'Syncing...' : 'Sync All'}
         </button>
       </div>
-        {error && (
-          <div className="mb-4 p-3 rounded-md text-sm" style={{ background: 'var(--error-bg)', color: 'var(--error)' }}>
-            {error instanceof Error ? error.message : String(error)}
-          </div>
-        )}
+
+      {error && (
+        <div className="mb-4 p-3 rounded-md text-sm" style={{ background: 'var(--error-bg)', color: 'var(--error)' }}>
+          {error instanceof Error ? error.message : String(error)}
+        </div>
+      )}
 
         {/* Search and Filters */}
         <div className="mb-6">
